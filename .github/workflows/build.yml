@@ -25,8 +25,14 @@ jobs:
       - uses: actions/setup-java@v4
         id: java
         with: { distribution: temurin, java-version: 17 }
-      - uses: android-actions/setup-android@v3
+      - name: Android SDK (preinstalled on runner; accept licenses + ensure platform)
         id: sdk
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKM" ] || SDKM="$(ls $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager | head -1)"
+          echo "ANDROID_HOME=$ANDROID_HOME sdkmanager=$SDKM" | tee -a build-log.txt
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          "$SDKM" "platforms;android-35" "build-tools;34.0.0" 2>&1 | tail -5 | tee -a build-log.txt
       - uses: gradle/actions/setup-gradle@v4
         id: gsetup
         with: { gradle-version: "8.9" }
