@@ -19,7 +19,35 @@ jobs:
       - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
-      - run: gradle assembleLiveDebug assembleADebug assembleBDebug --no-daemon
+
+      - name: Build (full log -> build-log.txt)
+        run: |
+          set -o pipefail
+          gradle assembleLiveDebug assembleADebug assembleBDebug --no-daemon --console=plain --stacktrace 2>&1 | tee build-log.txt
+
+      - name: Extract errors
+        if: always()
+        run: |
+          touch build-log.txt
+          { grep -E '^e: |error:|^w: .*unresolved|FAILED|What went wrong' -A2 build-log.txt | head -300; echo; echo "----- last 80 lines -----"; tail -80 build-log.txt; } > errors.txt || true
+          { echo '## Compile errors'; echo '```'; head -c 60000 errors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload logs (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: build-log, path: "build-log.txt\nerrors.txt" }
+
+      - name: Publish logs as Release (on failure)
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: log-${{ github.run_number }}
+          name: FAILED build log ${{ github.run_number }}
+          prerelease: true
+          files: |
+            build-log.txt
+            errors.txt
+
       - name: Collect APKs
         run: |
           mkdir out
