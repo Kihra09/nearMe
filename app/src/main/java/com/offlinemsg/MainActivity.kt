@@ -41,7 +41,12 @@ private fun RadioScreen() {
     val lines by Bus.lines.collectAsState()
     val running by Bus.running.collectAsState()
     val peers by Bus.peers.collectAsState()
-    var loopback by remember { mutableStateOf(false) }
+    val sp = remember { ctx.getSharedPreferences("radio", Context.MODE_PRIVATE) }
+    var loopback by remember { mutableStateOf(sp.getBoolean("loopback", false)) }
+    // restart the radio automatically if it was on last time
+    LaunchedEffect(Unit) {
+        if (sp.getBoolean("wasOn", false) && !Bus.running.value && Perms.missing(ctx).isEmpty()) startSvc(ctx, loopback)
+    }
 
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -55,16 +60,18 @@ private fun RadioScreen() {
             style = MaterialTheme.typography.titleMedium)
 
         if (BuildConfig.DEBUG) Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(loopback, { loopback = it }, enabled = !running)
+            Switch(loopback, { loopback = it; sp.edit().putBoolean("loopback", it).apply() }, enabled = !running)
             Spacer(Modifier.width(8.dp)); Text("Loopback (same-phone test)")
         }
+        Text("Same phone (nearMe + nearMe A)? Loopback ON in both, then Start both. Two phones: Loopback OFF.", style = MaterialTheme.typography.bodySmall)
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
+                sp.edit().putBoolean("wasOn", true).apply()
                 val m = Perms.missing(ctx)
                 if (m.isEmpty()) startSvc(ctx, loopback) else permLauncher.launch(m)
             }, enabled = !running) { Text("Start") }
-            Button(onClick = { ctx.startService(MessengerService.intent(ctx, MessengerService.ACTION_STOP)) },
+            Button(onClick = { sp.edit().putBoolean("wasOn", false).apply(); ctx.startService(MessengerService.intent(ctx, MessengerService.ACTION_STOP)) },
                 enabled = running) { Text("Stop") }
             Button(onClick = { ctx.startService(MessengerService.intent(ctx, MessengerService.ACTION_PING)) },
                 enabled = peers.isNotEmpty()) { Text("Ping") }

@@ -1,7 +1,7 @@
 # nearMe
 Offline peer-to-peer messenger (Nearby Connections). No wifi / data needed.
 
-Build: push to GitHub -> Actions -> Releases: nearMe-N.apk (real app), nearMe-A-N / nearMe-B-N (one-phone test pair).
+Build: push to GitHub -> Actions -> Releases: nearMe-N.apk (real app), nearMe-A-N (second install for one-phone test).
 Signing: keystore comes from repo secret KEYSTORE_B64 (set by ship.sh). Never regenerate it; versionCode = run number,
 so every build installs as an update over the previous one.
 One-phone test: install A and B, Radio tab: Loopback ON + Start in both; Pairing: Copy mine -> Paste in the other, both ways.

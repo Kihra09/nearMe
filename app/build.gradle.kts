@@ -37,7 +37,7 @@ android {
 
     buildFeatures { compose = true; buildConfig = true }
 
-    // live = the real app (com.kihra.nearme). a/b = side-by-side test installs for one-phone loopback.
+    // live = the real app (com.kihra.nearme). a = second install (com.kihra.nearme.a) for one-phone loopback with live.
     flavorDimensions += "slot"
     productFlavors {
         create("live") {
@@ -50,13 +50,6 @@ android {
             dimension = "slot"
             applicationIdSuffix = ".a"
             resValue("string", "app_name", "nearMe A")
-            buildConfigField("int", "LISTEN_PORT", "47001")
-            buildConfigField("int", "PEER_PORT", "47002")
-        }
-        create("b") {
-            dimension = "slot"
-            applicationIdSuffix = ".b"
-            resValue("string", "app_name", "nearMe B")
             buildConfigField("int", "LISTEN_PORT", "47002")
             buildConfigField("int", "PEER_PORT", "47001")
         }

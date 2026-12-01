@@ -41,7 +41,7 @@ jobs:
         id: build
         run: |
           set -o pipefail
-          gradle assembleLiveDebug assembleADebug assembleBDebug --no-daemon --console=plain --stacktrace 2>&1 | tee -a build-log.txt
+          gradle assembleLiveDebug assembleADebug --no-daemon --console=plain --stacktrace 2>&1 | tee -a build-log.txt
 
       - name: Extract errors (always)
         if: always()
@@ -82,7 +82,6 @@ jobs:
           mkdir out
           cp app/build/outputs/apk/live/debug/app-live-debug.apk out/nearMe-${{ github.run_number }}.apk
           cp app/build/outputs/apk/a/debug/app-a-debug.apk out/nearMe-A-${{ github.run_number }}.apk
-          cp app/build/outputs/apk/b/debug/app-b-debug.apk out/nearMe-B-${{ github.run_number }}.apk
       - uses: actions/upload-artifact@v4
         with: { name: apks, path: out/*.apk }
       - uses: softprops/action-gh-release@v2

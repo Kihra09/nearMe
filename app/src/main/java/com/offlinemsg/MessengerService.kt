@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.update
 class MessengerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var transport: Transport? = null
+    private var collectJob: Job? = null
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -30,14 +31,15 @@ class MessengerService : Service() {
         }
         startFg()
         transport?.stop()
-        val loop = intent?.getBooleanExtra(EXTRA_LOOPBACK, false) ?: false
+        val loop = getSharedPreferences("radio", MODE_PRIVATE).getBoolean("loopback", false)
         val t = if (loop && BuildConfig.DEBUG)
             LoopbackTransport(BuildConfig.LISTEN_PORT, BuildConfig.PEER_PORT, scope)
         else NearbyTransport(this)
         transport = t
         val eng = com.offlinemsg.core.Engine(applicationContext, scope, t)
         Bus.engine = eng
-        scope.launch { t.events.collect { onEvent(it); eng.onEvent(it) } }
+        collectJob?.cancel()
+        collectJob = scope.launch { t.events.collect { onEvent(it); eng.onEvent(it) } }
         val name = "${Build.MODEL}-${(1000..9999).random()}"
         t.start(name)
         Bus.running.value = true
@@ -70,7 +72,7 @@ class MessengerService : Service() {
     }
 
     private fun shutdown() {
-        transport?.stop(); transport = null; Bus.engine = null; Bus.online.value = emptySet()
+        collectJob?.cancel(); transport?.stop(); transport = null; Bus.engine = null; Bus.online.value = emptySet()
         Bus.running.value = false; Bus.peers.value = emptySet(); Bus.log("stopped")
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
