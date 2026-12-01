@@ -7,42 +7,65 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Init log
+        run: |
+          { echo "nearMe build ${{ github.run_number }}  $(date -u)"; echo "commit ${{ github.sha }}"; } | tee build-log.txt
+
       - name: Signing key (from secret)
+        id: sign
         env:
           KS: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          if [ -z "$KS" ]; then echo "KEYSTORE_B64 secret missing - run ship.sh"; exit 1; fi
+          if [ -z "$KS" ]; then echo "ERROR: KEYSTORE_B64 secret missing - run ship.sh again" | tee -a build-log.txt; exit 1; fi
           mkdir -p keystore
           echo "$KS" | base64 -d > keystore/msgr.jks
+          echo "signing key ok" | tee -a build-log.txt
+
       - uses: actions/setup-java@v4
+        id: java
         with: { distribution: temurin, java-version: 17 }
       - uses: android-actions/setup-android@v3
+        id: sdk
       - uses: gradle/actions/setup-gradle@v4
+        id: gsetup
         with: { gradle-version: "8.9" }
 
-      - name: Build (full log -> build-log.txt)
+      - name: Build
+        id: build
         run: |
           set -o pipefail
-          gradle assembleLiveDebug assembleADebug assembleBDebug --no-daemon --console=plain --stacktrace 2>&1 | tee build-log.txt
+          gradle assembleLiveDebug assembleADebug assembleBDebug --no-daemon --console=plain --stacktrace 2>&1 | tee -a build-log.txt
 
-      - name: Extract errors
+      - name: Extract errors (always)
         if: always()
         run: |
           touch build-log.txt
-          { grep -E '^e: |error:|^w: .*unresolved|FAILED|What went wrong' -A2 build-log.txt | head -300; echo; echo "----- last 80 lines -----"; tail -80 build-log.txt; } > errors.txt || true
-          { echo '## Compile errors'; echo '```'; head -c 60000 errors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "steps: signing=${{ steps.sign.outcome }} java=${{ steps.java.outcome }} sdk=${{ steps.sdk.outcome }} gradle-setup=${{ steps.gsetup.outcome }} build=${{ steps.build.outcome }}"
+            if [ "${{ steps.build.outcome }}" = "skipped" ]; then echo "Gradle never ran: an earlier step failed (see steps line above)."; fi
+            echo "----- errors -----"
+            grep -E '^e: |error:|FAILED|What went wrong|ERROR' -A2 build-log.txt | head -300
+            echo "----- last 80 lines -----"
+            tail -80 build-log.txt
+          } > errors.txt || true
+          { echo '## nearMe build log'; echo '```'; head -c 60000 errors.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload logs (always)
         if: always()
         uses: actions/upload-artifact@v4
-        with: { name: build-log, path: "build-log.txt\nerrors.txt" }
+        with:
+          name: build-log
+          path: |
+            build-log.txt
+            errors.txt
 
-      - name: Publish logs as Release (on failure)
-        if: failure()
+      - name: Publish logs as Release (always)
+        if: always()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: log-${{ github.run_number }}
-          name: FAILED build log ${{ github.run_number }}
+          name: Build log ${{ github.run_number }} (${{ job.status }})
           prerelease: true
           files: |
             build-log.txt

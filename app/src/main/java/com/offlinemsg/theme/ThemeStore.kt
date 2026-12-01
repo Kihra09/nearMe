@@ -10,7 +10,7 @@ object ThemeStore {
     private fun sp(c: Context) = c.getSharedPreferences("theme", Context.MODE_PRIVATE)
 
     fun init(c: Context) {
-        sp(c).getString("current", null)?.let(ThemeSettings::fromJson)?.let { state.value = it }
+        sp(c).getString("current", null)?.let { ThemeSettings.fromJson(it) }?.let { state.value = it }
     }
 
     fun update(c: Context, f: (ThemeSettings) -> ThemeSettings) {

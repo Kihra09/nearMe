@@ -162,7 +162,7 @@ fun ThemeScreen() {
                 cm.setPrimaryClip(ClipData.newPlainText("theme", t.toJson())); msg = "Theme copied"
             }) { Text("Copy theme") }
             OutlinedButton({
-                val s = cm.primaryClip?.getItemAt(0)?.text?.toString()?.let(ThemeSettings::fromJson)
+                val s = cm.primaryClip?.getItemAt(0)?.text?.toString()?.let { ThemeSettings.fromJson(it) }
                 if (s != null) { upd { cur -> s.copy(wallpaperRev = cur.wallpaperRev) }; msg = "Theme imported" }
                 else { msg = "No theme in clipboard" }
             }) { Text("Paste theme") }

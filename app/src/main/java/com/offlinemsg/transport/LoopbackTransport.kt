@@ -36,7 +36,7 @@ class LoopbackTransport(
             val buf = ByteArray(4096)
             while (isActive) {
                 val p = DatagramPacket(buf, buf.size)
-                try { s.receive(p) } catch (_: Exception) { break }
+                try { s.receive(p) } catch (e: Exception) { break }
                 if (p.length == 0) continue
                 val data = p.data.copyOf(p.length)
                 if (!connected) {
