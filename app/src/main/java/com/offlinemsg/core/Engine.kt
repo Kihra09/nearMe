@@ -3,7 +3,7 @@ package com.offlinemsg.core
 import android.content.Context
 import android.os.SystemClock
 import android.util.Base64
-import com.google.crypto.tink.aead.subtle.AesGcmJce
+import com.google.crypto.tink.subtle.AesGcmJce
 import com.google.crypto.tink.subtle.Hkdf
 import com.google.crypto.tink.subtle.X25519
 import com.offlinemsg.Bus
