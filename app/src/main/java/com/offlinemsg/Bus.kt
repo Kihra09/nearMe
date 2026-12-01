@@ -1,0 +1,18 @@
+package com.offlinemsg
+
+import com.offlinemsg.core.Engine
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+/** Process-wide UI/service state. */
+object Bus {
+    val lines = MutableStateFlow<List<String>>(emptyList())
+    val running = MutableStateFlow(false)
+    val peers = MutableStateFlow<Set<String>>(emptySet())      // transport endpoint ids
+    val online = MutableStateFlow<Set<String>>(emptySet())     // verified friend codes in range
+    val openChat = MutableStateFlow<String?>(null)
+    val foreground = MutableStateFlow(false)
+    @Volatile var engine: Engine? = null
+
+    fun log(s: String) = lines.update { (listOf(s) + it).take(40) }
+}
