@@ -3,12 +3,20 @@ package com.offlinemsg.data
 import android.content.Context
 import android.os.SystemClock
 import com.offlinemsg.Bus
+import com.offlinemsg.crypto.Identity
 import com.offlinemsg.streak.StreakEngine
 import java.util.UUID
 
 object Repo {
     suspend fun send(ctx: Context, code: String, text: String) {
         val db = AppDb.get(ctx)
+        // Notes to self ("Saved messages"): no radio, no receipts, instantly read.
+        if (Identity.get(ctx.applicationContext).body == code) {
+            db.messages().insert(
+                MessageEntity(UUID.randomUUID().toString(), code, true, text,
+                    System.currentTimeMillis(), SystemClock.elapsedRealtime(), State.READ))
+            return
+        }
         db.messages().insert(
             MessageEntity(UUID.randomUUID().toString(), code, true, text,
                 System.currentTimeMillis(), SystemClock.elapsedRealtime(), State.QUEUED))

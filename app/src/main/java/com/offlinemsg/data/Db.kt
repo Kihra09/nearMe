@@ -79,6 +79,9 @@ interface MessageDao {
     @Query("SELECT friendCode, COUNT(*) AS n FROM messages WHERE isOutgoing = 0 AND deliveryState < 3 GROUP BY friendCode")
     fun unreadCounts(): Flow<List<UnreadRow>>
 
+    @Query("SELECT * FROM messages WHERE rowid IN (SELECT MAX(rowid) FROM messages GROUP BY friendCode)")
+    fun lastMessages(): Flow<List<MessageEntity>>
+
     @Query("DELETE FROM messages WHERE friendCode = :c")
     suspend fun deleteFor(c: String)
 }

@@ -38,6 +38,7 @@ fun PairingScreen(onOpen: (ContactEntity) -> Unit) {
     val dao = remember { db.contacts() }
     val contacts by remember { dao.all() }.collectAsState(emptyList())
     val unread by remember { db.messages().unreadCounts() }.collectAsState(emptyList())
+    val lastMsgs by remember { db.messages().lastMessages() }.collectAsState(emptyList())
     val online by Bus.online.collectAsState()
     val requests by Bus.requests.collectAsState()
     var nick by remember { mutableStateOf(Prefs.nick(ctx)) }
@@ -45,11 +46,17 @@ fun PairingScreen(onOpen: (ContactEntity) -> Unit) {
     val qr = remember(nick) { Pairing.qr(Pairing.payload(id.publicKey, nick)) }
     val cm = remember { ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
 
+    suspend fun ensureSelf() {
+        if (dao.get(id.body) == null)
+            dao.upsert(ContactEntity(id.body, Base64.encodeToString(id.publicKey, Base64.NO_WRAP), "Saved messages"))
+    }
+    LaunchedEffect(Unit) { ensureSelf() }
+
     fun add(raw: String?) {
         val parsed = raw?.let(Pairing::parse)
         when {
             parsed == null -> msg = "Not a messenger code"
-            parsed.first.contentEquals(id.publicKey) -> msg = "That's your own code"
+            parsed.first.contentEquals(id.publicKey) -> scope.launch { ensureSelf(); msg = "Saved messages is ready - tap it below" }
             else -> scope.launch {
                 val (pub, name) = parsed
                 // code is derived from the key, so key and code always match
@@ -100,15 +107,23 @@ fun PairingScreen(onOpen: (ContactEntity) -> Unit) {
         }
 
         Text("Contacts (${contacts.size}) – tap to chat, ✕ to remove", style = MaterialTheme.typography.labelMedium)
-        contacts.forEach { c ->
+        contacts.sortedBy { if (it.friendCode == id.body) 0 else 1 }.forEach { c ->
+            val isSelf = c.friendCode == id.body
             val n = unread.firstOrNull { it.friendCode == c.friendCode }?.n ?: 0
+            val preview = lastMsgs.firstOrNull { it.friendCode == c.friendCode }
+                ?.let { m -> (if (m.isOutgoing) "You: " else "") + m.bodyText.take(40) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${if (c.friendCode in online) "● " else "○ "}${c.nickname}${if (n > 0) "  ✉$n" else ""}  ${FriendCode.format(c.friendCode)}",
-                    fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f).clickable { onOpen(c) }.padding(vertical = 8.dp),
-                )
-                TextButton({ scope.launch { db.messages().deleteFor(c.friendCode); dao.delete(c.friendCode) } }) { Text("✕") }
+                Column(Modifier.weight(1f).clickable { onOpen(c) }.padding(vertical = 6.dp)) {
+                    Text(
+                        "${if (isSelf) "📌 " else if (c.friendCode in online) "● " else "○ "}${c.nickname}${if (n > 0) "  ✉$n" else ""}" +
+                            (if (isSelf) "" else "  ${FriendCode.format(c.friendCode)}"),
+                        fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (preview != null) Text(preview, style = MaterialTheme.typography.labelSmall)
+                }
+                if (!isSelf) {
+                    TextButton({ scope.launch { db.messages().deleteFor(c.friendCode); dao.delete(c.friendCode) } }) { Text("✕") }
+                }
             }
         }
         Spacer(Modifier.height(16.dp))

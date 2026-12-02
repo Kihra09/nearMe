@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
@@ -75,6 +76,7 @@ fun ChatBackground(t: ThemeSettings, modifier: Modifier = Modifier) {
 fun MessageBubble(
     text: String, outgoing: Boolean, time: String, status: String?, t: ThemeSettings,
     sameAsPrev: Boolean, sameAsNext: Boolean,
+    onClick: () -> Unit = {},
 ) {
     val base = if (outgoing) t.outgoingColor else t.incomingColor
     val alpha = t.bubbleOpacity / 100f
@@ -98,7 +100,7 @@ fun MessageBubble(
         Modifier.fillMaxWidth().padding(top = if (sameAsPrev) 2.dp else 8.dp),
         contentAlignment = if (outgoing) Alignment.CenterEnd else Alignment.CenterStart,
     ) {
-        Surface(shape = shape, color = fill, border = border, modifier = Modifier.widthIn(max = 300.dp)) {
+        Surface(shape = shape, color = fill, border = border, modifier = Modifier.widthIn(max = 300.dp).clickable(onClick = onClick)) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 OutlinedText(text, txt, t.outline, t.strokeWidth, MaterialTheme.typography.bodyLarge)
                 if (!sameAsNext) {

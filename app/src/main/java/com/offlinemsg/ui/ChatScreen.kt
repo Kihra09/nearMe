@@ -1,5 +1,8 @@
 package com.offlinemsg.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -11,10 +14,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.offlinemsg.Bus
+import com.offlinemsg.crypto.Identity
 import com.offlinemsg.data.*
 import com.offlinemsg.streak.ClockGuard
 import com.offlinemsg.streak.StreakMath
 import com.offlinemsg.theme.ThemeStore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -37,6 +42,15 @@ fun ChatScreen(c: ContactEntity, onBack: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val contact = live ?: c
     val fmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    var toast by remember { mutableStateOf("") }
+    var armed by remember { mutableStateOf(false) }
+    val isSelf = remember(c.friendCode) { Identity.get(ctx).body == c.friendCode }
+    val cm = remember { ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
+    fun copyText(label: String, s: String) { cm.setPrimaryClip(ClipData.newPlainText(label, s)) }
+    fun chatText() = msgs.joinToString("\n") {
+        "${fmt.format(Date(it.senderWallTime))} ${if (it.isOutgoing) "me" else contact.nickname}: ${it.bodyText}"
+    }
+    LaunchedEffect(toast) { if (toast.isNotEmpty()) { delay(1600); toast = ""; armed = false } }
     val today = remember(msgs.size) {
         val t = ClockGuard.check(ctx).trustedWall
         StreakMath.dayOf(t, StreakMath.tzOffset(t))
@@ -59,6 +73,7 @@ fun ChatScreen(c: ContactEntity, onBack: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     OutlinedText(contact.nickname, Color.White, theme.outline, theme.strokeWidth, MaterialTheme.typography.titleMedium)
                     OutlinedText(when {
+                        isSelf -> "notes to self · no radio needed"
                         c.friendCode in online -> "in range · encrypted"
                         peers.isNotEmpty() -> "device nearby · verifying…"
                         else -> "out of range"
@@ -68,6 +83,17 @@ fun ChatScreen(c: ContactEntity, onBack: () -> Unit) {
                 if (StreakMath.alive(contact, today)) {
                     OutlinedText("🔥 ${contact.streakCount}", Color.White, theme.outline, theme.strokeWidth,
                         MaterialTheme.typography.titleMedium, Modifier.padding(end = 12.dp))
+                }
+                TextButton({ copyText("chat", chatText()); toast = "Chat copied" }) {
+                    OutlinedText("⧉", Color.White, theme.outline, theme.strokeWidth, MaterialTheme.typography.titleMedium)
+                }
+                TextButton({
+                    val go = armed
+                    if (go) scope.launch { db.messages().deleteFor(c.friendCode) }
+                    armed = !go
+                    toast = if (go) "Chat cleared" else "Tap 🗑 again to clear this chat"
+                }) {
+                    OutlinedText("🗑", Color.White, theme.outline, theme.strokeWidth, MaterialTheme.typography.titleMedium)
                 }
             }
             LazyColumn(Modifier.weight(1f), reverseLayout = true, contentPadding = PaddingValues(horizontal = 12.dp)) {
@@ -79,9 +105,12 @@ fun ChatScreen(c: ContactEntity, onBack: () -> Unit) {
                         m.bodyText, m.isOutgoing, fmt.format(Date(m.senderWallTime)),
                         if (m.isOutgoing) status(m.deliveryState) else null, theme,
                         near(msgs.getOrNull(o - 1)), near(msgs.getOrNull(o + 1)),
+                        onClick = { copyText("message", m.bodyText); toast = "Message copied" },
                     )
                 }
             }
+            if (toast.isNotEmpty()) OutlinedText(toast, Color.White, theme.outline, theme.strokeWidth,
+                MaterialTheme.typography.labelMedium, Modifier.align(Alignment.CenterHorizontally).padding(4.dp))
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
