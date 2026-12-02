@@ -8,12 +8,17 @@ import com.google.crypto.tink.signature.SignatureConfig
 import com.google.crypto.tink.util.Bytes
 
 object Verify {
-    fun ok(pub: ByteArray, data: ByteArray, sig: ByteArray): Boolean = runCatching {
+    @Volatile var lastError: String? = null
+
+    fun ok(pub: ByteArray, data: ByteArray, sig: ByteArray): Boolean = try {
         SignatureConfig.register()
         val key = Ed25519PublicKey.create(Bytes.copyFrom(pub))
         val h = KeysetHandle.newBuilder()
             .addEntry(KeysetHandle.importKey(key).withRandomId().makePrimary()).build()
         h.getPrimitive(RegistryConfiguration.get(), PublicKeyVerify::class.java).verify(sig, data)
         true
-    }.getOrDefault(false)
+    } catch (t: Throwable) {
+        lastError = "${t.javaClass.simpleName}: ${t.message}"
+        false
+    }
 }

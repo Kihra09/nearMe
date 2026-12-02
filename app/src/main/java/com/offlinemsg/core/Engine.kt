@@ -1,12 +1,18 @@
 package com.offlinemsg.core
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
 import android.util.Base64
+import androidx.core.app.NotificationCompat
 import com.google.crypto.tink.subtle.AesGcmJce
 import com.google.crypto.tink.subtle.Hkdf
 import com.google.crypto.tink.subtle.X25519
 import com.offlinemsg.Bus
+import com.offlinemsg.MainActivity
 import com.offlinemsg.crypto.FriendCode
 import com.offlinemsg.crypto.Identity
 import com.offlinemsg.crypto.Verify
@@ -21,13 +27,16 @@ import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Glue: transport events <-> packets <-> Room. Idempotent by message UUID; states only move forward.
  * E2E: per-connection ephemeral X25519 (signed by the Ed25519 identity in HELLO) -> HKDF -> AES-GCM,
- * packet header bound as associated data. Forward secret per connection.
+ * packet header bound as associated data. Verified-but-unknown peers become friend requests.
  */
 class Engine(ctx: Context, private val scope: CoroutineScope, private val transport: Transport) {
+    private class Pending(val ep: String, val packet: Packet, val pub: ByteArray, val nick: String)
+
     private val appCtx = ctx.applicationContext
     private val id = Identity.get(appCtx)
     private val db = AppDb.get(appCtx)
@@ -36,23 +45,39 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
     private val epByCode = ConcurrentHashMap<String, String>()
     private val ephPriv = ConcurrentHashMap<String, ByteArray>()
     private val sessions = ConcurrentHashMap<String, AesGcmJce>()
+    private val pending = ConcurrentHashMap<String, Pending>()
+
+    private suspend fun guard(block: suspend () -> Unit) {
+        try { block() } catch (c: CancellationException) { throw c } catch (t: Throwable) {
+            Bus.log("engine error: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun publishRequests() {
+        Bus.requests.value = pending.mapValues { it.value.nick }
+    }
 
     fun onEvent(e: TransportEvent) {
-        when (e) {
-            is TransportEvent.Connected -> {
-                val priv = X25519.generatePrivateKey()
-                ephPriv[e.id] = priv
-                transport.send(e.id, hello(priv))
-            }
-            is TransportEvent.Disconnected -> {
-                ephPriv.remove(e.id); sessions.remove(e.id)
-                codeByEp.remove(e.id)?.let { code ->
-                    epByCode.remove(code); Bus.online.update { s -> s - code }
+        try {
+            when (e) {
+                is TransportEvent.Connected -> {
+                    val priv = X25519.generatePrivateKey()
+                    ephPriv[e.id] = priv
+                    transport.send(e.id, hello(priv))
                 }
+                is TransportEvent.Disconnected -> {
+                    ephPriv.remove(e.id); sessions.remove(e.id)
+                    codeByEp.remove(e.id)?.let { code ->
+                        epByCode.remove(code); Bus.online.update { s -> s - code }
+                    }
+                    if (pending.entries.removeIf { it.value.ep == e.id }) publishRequests()
+                }
+                is TransportEvent.Received -> scope.launch { guard { handle(e.id, e.bytes) } }
+                is TransportEvent.Sent -> scope.launch { guard { db.messages().setState(e.tag, State.SENT) } }
+                else -> {}
             }
-            is TransportEvent.Received -> scope.launch { handle(e.id, e.bytes) }
-            is TransportEvent.Sent -> scope.launch { db.messages().setState(e.tag, State.SENT) }
-            else -> {}
+        } catch (t: Throwable) {
+            Bus.log("engine error: ${t.javaClass.simpleName}: ${t.message}")
         }
     }
 
@@ -100,12 +125,14 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
         val mid = p.id.toString()
         when (p.type) {
             Packet.CHAT -> {
-                val fresh = db.messages().insert(MessageEntity(mid, code, false, String(plain),
+                val text = String(plain)
+                val fresh = db.messages().insert(MessageEntity(mid, code, false, text,
                     System.currentTimeMillis(), SystemClock.elapsedRealtime(), State.DELIVERED)) != -1L
                 Repo.enqueueAck(db, code, mid, AckType.DELIVERED)
                 flushAcks(code)
                 if (fresh && StreakEngine.onMessage(appCtx, db, code, false)) sendStreak(code)
-                if (Bus.openChat.value == code && Bus.foreground.value) Repo.markRead(db, code)
+                val viewing = Bus.openChat.value == code && Bus.foreground.value
+                if (viewing) Repo.markRead(db, code) else if (fresh) notifyMsg(code, text)
             }
             Packet.ACK_DELIVERED -> db.messages().setState(mid, State.DELIVERED)
             Packet.ACK_READ -> db.messages().setState(mid, State.READ)
@@ -118,16 +145,26 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
     }
 
     private suspend fun onHello(ep: String, p: Packet) {
-        if (p.payload.size < 128) return
+        if (p.payload.size < 128) { Bus.log("short hello (${p.payload.size} bytes)"); return }
         val pub = p.payload.copyOfRange(0, 32)
         val eph = p.payload.copyOfRange(32, 64)
         val sig = p.payload.copyOfRange(64, 128)
-        if (!Verify.ok(pub, helloMsg(p.id, eph), sig)) { Bus.log("bad hello signature"); return }
+        if (!Verify.ok(pub, helloMsg(p.id, eph), sig)) { Bus.log("bad hello signature (${Verify.lastError})"); return }
         val code = FriendCode.body(pub)
         val c = db.contacts().get(code)
-        if (c == null) { Bus.log("unpaired peer ignored: ${String(p.payload, 128, p.payload.size - 128)}"); return }
-        if (c.publicKeyBase64 != Base64.encodeToString(pub, Base64.NO_WRAP)) return
-        val priv = ephPriv.remove(ep) ?: return           // one handshake per connection
+        if (c == null) {
+            val nick = String(p.payload, 128, p.payload.size - 128).ifBlank { "Someone" }
+            pending[code] = Pending(ep, p, pub, nick)
+            val auto = appCtx.getSharedPreferences("radio", Context.MODE_PRIVATE).getBoolean("autoAccept", false)
+            if (auto) { acceptRequest(code); return }
+            publishRequests()
+            Bus.log("friend request from $nick (${FriendCode.format(code)}) - open Pairing tab")
+            return
+        }
+        if (c.publicKeyBase64 != Base64.encodeToString(pub, Base64.NO_WRAP)) {
+            Bus.log("KEY MISMATCH for ${c.nickname} - ignored"); return
+        }
+        val priv = ephPriv.remove(ep) ?: run { Bus.log("hello without local handshake state"); return }
         sessions[ep] = sessionFor(priv, eph)
         codeByEp[ep] = code; epByCode[code] = ep
         Bus.online.update { it + code }
@@ -135,6 +172,30 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
         flush(code, State.SENT)   // resend not-yet-delivered too; receiver dedupes by UUID
         flushAcks(code)
         sendStreak(code)
+    }
+
+    /** User (or auto-accept) approves a verified stranger: save contact, then finish the stored handshake. */
+    suspend fun acceptRequest(code: String) {
+        val r = pending.remove(code) ?: return
+        db.contacts().upsert(ContactEntity(code, Base64.encodeToString(r.pub, Base64.NO_WRAP), r.nick))
+        publishRequests()
+        onHello(r.ep, r.packet)
+    }
+
+    fun ignoreRequest(code: String) {
+        pending.remove(code); publishRequests()
+    }
+
+    private suspend fun notifyMsg(code: String, text: String) {
+        val nick = db.contacts().get(code)?.nickname ?: "Friend"
+        val nm = appCtx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("msgs", "Messages", NotificationManager.IMPORTANCE_HIGH))
+        val pi = PendingIntent.getActivity(appCtx, 0, Intent(appCtx, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = NotificationCompat.Builder(appCtx, "msgs")
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(nick).setContentText(text).setContentIntent(pi).setAutoCancel(true).build()
+        nm.notify(code.hashCode(), n)
     }
 
     suspend fun flush(code: String, maxState: Int = State.QUEUED) {

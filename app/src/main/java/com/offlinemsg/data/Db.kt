@@ -38,6 +38,8 @@ data class PendingAckEntity(
     val createdAt: Long,
 )
 
+data class UnreadRow(val friendCode: String, val n: Int)
+
 @Dao
 interface ContactDao {
     @Query("SELECT * FROM contacts ORDER BY nickname COLLATE NOCASE")
@@ -51,6 +53,9 @@ interface ContactDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(c: ContactEntity)
+
+    @Query("DELETE FROM contacts WHERE friendCode = :c")
+    suspend fun delete(c: String)
 }
 
 @Dao
@@ -70,6 +75,12 @@ interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE friendCode = :c AND isOutgoing = 0 AND deliveryState < 3")
     suspend fun unreadIncoming(c: String): List<MessageEntity>
+
+    @Query("SELECT friendCode, COUNT(*) AS n FROM messages WHERE isOutgoing = 0 AND deliveryState < 3 GROUP BY friendCode")
+    fun unreadCounts(): Flow<List<UnreadRow>>
+
+    @Query("DELETE FROM messages WHERE friendCode = :c")
+    suspend fun deleteFor(c: String)
 }
 
 @Dao

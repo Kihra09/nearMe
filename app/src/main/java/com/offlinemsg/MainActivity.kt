@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,6 +42,8 @@ private fun RadioScreen() {
     val lines by Bus.lines.collectAsState()
     val running by Bus.running.collectAsState()
     val peers by Bus.peers.collectAsState()
+    val online by Bus.online.collectAsState()
+    val scope = rememberCoroutineScope()
     val sp = remember { ctx.getSharedPreferences("radio", Context.MODE_PRIVATE) }
     var loopback by remember { mutableStateOf(sp.getBoolean("loopback", false)) }
     // restart the radio automatically if it was on last time
@@ -56,14 +59,19 @@ private fun RadioScreen() {
     }
 
     Column(Modifier.fillMaxSize().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("${ctx.getString(R.string.app_name)} · ${if (running) "ON" else "OFF"} · peers: ${peers.size}",
+        Text("${ctx.getString(R.string.app_name)} · ${if (running) "ON" else "OFF"} · peers: ${peers.size} · friends: ${online.size}",
             style = MaterialTheme.typography.titleMedium)
 
         if (BuildConfig.DEBUG) Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(loopback, { loopback = it; sp.edit().putBoolean("loopback", it).apply() }, enabled = !running)
             Spacer(Modifier.width(8.dp)); Text("Loopback (same-phone test)")
         }
-        Text("Same phone (nearMe + nearMe A)? Loopback ON in both, then Start both. Two phones: Loopback OFF.", style = MaterialTheme.typography.bodySmall)
+        Text("Same phone (nearMe + nearMe A)? Loopback + Auto-accept ON in both, Start both. Two phones: Loopback OFF.", style = MaterialTheme.typography.bodySmall)
+        var auto by remember { mutableStateOf(sp.getBoolean("autoAccept", false)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(auto, { auto = it; sp.edit().putBoolean("autoAccept", it).apply() })
+            Spacer(Modifier.width(8.dp)); Text("Auto-accept nearby friend requests (testing)")
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
@@ -80,6 +88,19 @@ private fun RadioScreen() {
         OutlinedButton(onClick = {
             ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }) { Text("Battery: allow background") }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    com.offlinemsg.core.SelfTest.run(ctx).forEach { Bus.log(it) }
+                }
+            }) { Text("Self-test") }
+            OutlinedButton(onClick = {
+                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("log", Bus.lines.value.reversed().joinToString("\n")))
+                Bus.log("log copied to clipboard")
+            }) { Text("Copy log") }
+        }
 
         LazyColumn(Modifier.weight(1f)) { items(lines) { Text(it, style = MaterialTheme.typography.bodySmall) } }
     }

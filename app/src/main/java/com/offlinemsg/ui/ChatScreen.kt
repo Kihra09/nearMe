@@ -31,6 +31,7 @@ fun ChatScreen(c: ContactEntity, onBack: () -> Unit) {
     val msgs by remember(c.friendCode) { db.messages().forContact(c.friendCode) }.collectAsState(emptyList())
     val live by remember(c.friendCode) { db.contacts().observe(c.friendCode) }.collectAsState(c)
     val online by Bus.online.collectAsState()
+    val peers by Bus.peers.collectAsState()
     val fg by Bus.foreground.collectAsState()
     val theme by ThemeStore.state.collectAsState()
     var text by remember { mutableStateOf("") }
@@ -57,7 +58,11 @@ fun ChatScreen(c: ContactEntity, onBack: () -> Unit) {
                 }
                 Column(Modifier.weight(1f)) {
                     OutlinedText(contact.nickname, Color.White, theme.outline, theme.strokeWidth, MaterialTheme.typography.titleMedium)
-                    OutlinedText(if (c.friendCode in online) "in range" else "out of range", Color.White,
+                    OutlinedText(when {
+                        c.friendCode in online -> "in range · encrypted"
+                        peers.isNotEmpty() -> "device nearby · verifying…"
+                        else -> "out of range"
+                    }, Color.White,
                         theme.outline, theme.strokeWidth, MaterialTheme.typography.labelSmall)
                 }
                 if (StreakMath.alive(contact, today)) {

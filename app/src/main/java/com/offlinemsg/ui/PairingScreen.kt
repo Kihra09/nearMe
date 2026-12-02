@@ -7,10 +7,11 @@ import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -33,9 +34,12 @@ fun PairingScreen(onOpen: (ContactEntity) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val id = remember { Identity.get(ctx) }
-    val dao = remember { AppDb.get(ctx).contacts() }
+    val db = remember { AppDb.get(ctx) }
+    val dao = remember { db.contacts() }
     val contacts by remember { dao.all() }.collectAsState(emptyList())
+    val unread by remember { db.messages().unreadCounts() }.collectAsState(emptyList())
     val online by Bus.online.collectAsState()
+    val requests by Bus.requests.collectAsState()
     var nick by remember { mutableStateOf(Prefs.nick(ctx)) }
     var msg by remember { mutableStateOf("") }
     val qr = remember(nick) { Pairing.qr(Pairing.payload(id.publicKey, nick)) }
@@ -55,7 +59,10 @@ fun PairingScreen(onOpen: (ContactEntity) -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         OutlinedTextField(nick, { nick = it; Prefs.setNick(ctx, it) },
             label = { Text("Nickname") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Text("Your friend code", style = MaterialTheme.typography.labelMedium)
@@ -69,7 +76,6 @@ fun PairingScreen(onOpen: (ContactEntity) -> Unit) {
                     .addOnSuccessListener { add(it.rawValue) }
                     .addOnFailureListener { msg = "Scan failed: ${it.message}" }
             }) { Text("Scan") }
-            // Clipboard pairing: works between Msgr A/B on one phone, or via any messenger app.
             OutlinedButton({
                 cm.setPrimaryClip(ClipData.newPlainText("msgr", Pairing.payload(id.publicKey, nick)))
                 msg = "Copied your pairing text"
@@ -78,13 +84,33 @@ fun PairingScreen(onOpen: (ContactEntity) -> Unit) {
         }
         if (msg.isNotEmpty()) Text(msg)
 
-        Text("Contacts (${contacts.size}) – tap to chat", style = MaterialTheme.typography.labelMedium)
-        LazyColumn(Modifier.weight(1f)) {
-            items(contacts, key = { it.friendCode }) {
-                Text("${if (it.friendCode in online) "● " else "○ "}${it.nickname}  ${FriendCode.format(it.friendCode)}",
-                    fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.fillMaxWidth().clickable { onOpen(it) }.padding(vertical = 8.dp))
+        if (requests.isNotEmpty()) {
+            Text("Friend requests (identity verified)", style = MaterialTheme.typography.labelMedium)
+            requests.forEach { (code, nm) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(nm)
+                        Text(FriendCode.format(code), fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton({ scope.launch { Bus.engine?.acceptRequest(code) } }) { Text("Accept") }
+                    TextButton({ Bus.engine?.ignoreRequest(code) }) { Text("Ignore") }
+                }
             }
         }
+
+        Text("Contacts (${contacts.size}) – tap to chat, ✕ to remove", style = MaterialTheme.typography.labelMedium)
+        contacts.forEach { c ->
+            val n = unread.firstOrNull { it.friendCode == c.friendCode }?.n ?: 0
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${if (c.friendCode in online) "● " else "○ "}${c.nickname}${if (n > 0) "  ✉$n" else ""}  ${FriendCode.format(c.friendCode)}",
+                    fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f).clickable { onOpen(c) }.padding(vertical = 8.dp),
+                )
+                TextButton({ scope.launch { db.messages().deleteFor(c.friendCode); dao.delete(c.friendCode) } }) { Text("✕") }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }

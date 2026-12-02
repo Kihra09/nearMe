@@ -30,20 +30,26 @@ class MessengerService : Service() {
             }
         }
         startFg()
-        transport?.stop()
-        val loop = getSharedPreferences("radio", MODE_PRIVATE).getBoolean("loopback", false)
-        val t = if (loop && BuildConfig.DEBUG)
-            LoopbackTransport(BuildConfig.LISTEN_PORT, BuildConfig.PEER_PORT, scope)
-        else NearbyTransport(this)
-        transport = t
-        val eng = com.offlinemsg.core.Engine(applicationContext, scope, t)
-        Bus.engine = eng
-        collectJob?.cancel()
-        collectJob = scope.launch { t.events.collect { onEvent(it); eng.onEvent(it) } }
-        val name = "${Build.MODEL}-${(1000..9999).random()}"
-        t.start(name)
-        Bus.running.value = true
-        Bus.log("started as $name (${if (t is LoopbackTransport) "loopback" else "nearby"})")
+        try {
+            collectJob?.cancel()
+            transport?.stop()
+            val loop = getSharedPreferences("radio", MODE_PRIVATE).getBoolean("loopback", false)
+            val t: Transport = if (loop && BuildConfig.DEBUG)
+                LoopbackTransport(BuildConfig.LISTEN_PORT, BuildConfig.PEER_PORT, scope)
+            else NearbyTransport(this)
+            transport = t
+            val eng = com.offlinemsg.core.Engine(applicationContext, scope, t)
+            Bus.engine = eng
+            collectJob = scope.launch { t.events.collect { onEvent(it); eng.onEvent(it) } }
+            val name = "${Build.MODEL}-${(1000..9999).random()}"
+            t.start(name)
+            Bus.running.value = true
+            Bus.log("started as $name (${if (t is LoopbackTransport) "loopback" else "nearby"})")
+        } catch (e: Throwable) {
+            Bus.log("START FAILED: ${e.javaClass.simpleName}: ${e.message}")
+            shutdown()
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
@@ -72,7 +78,8 @@ class MessengerService : Service() {
     }
 
     private fun shutdown() {
-        collectJob?.cancel(); transport?.stop(); transport = null; Bus.engine = null; Bus.online.value = emptySet()
+        collectJob?.cancel(); transport?.stop(); transport = null; Bus.engine = null
+        Bus.online.value = emptySet(); Bus.requests.value = emptyMap()
         Bus.running.value = false; Bus.peers.value = emptySet(); Bus.log("stopped")
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }

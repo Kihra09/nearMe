@@ -8,11 +8,12 @@ import kotlinx.coroutines.flow.update
 object Bus {
     val lines = MutableStateFlow<List<String>>(emptyList())
     val running = MutableStateFlow(false)
-    val peers = MutableStateFlow<Set<String>>(emptySet())      // transport endpoint ids
-    val online = MutableStateFlow<Set<String>>(emptySet())     // verified friend codes in range
+    val peers = MutableStateFlow<Set<String>>(emptySet())            // transport endpoint ids
+    val online = MutableStateFlow<Set<String>>(emptySet())           // verified friend codes in range
+    val requests = MutableStateFlow<Map<String, String>>(emptyMap()) // friend code -> nickname (unpaired, verified)
     val openChat = MutableStateFlow<String?>(null)
     val foreground = MutableStateFlow(false)
     @Volatile var engine: Engine? = null
 
-    fun log(s: String) = lines.update { (listOf(s) + it).take(40) }
+    fun log(s: String) = lines.update { (listOf(s) + it).take(200) }
 }
