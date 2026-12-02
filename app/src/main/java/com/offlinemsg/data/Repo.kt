@@ -2,12 +2,21 @@ package com.offlinemsg.data
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.Base64
 import com.offlinemsg.Bus
 import com.offlinemsg.crypto.Identity
 import com.offlinemsg.streak.StreakEngine
 import java.util.UUID
 
 object Repo {
+    /** Pinned "Saved messages" contact (chat with yourself, no radio needed). */
+    suspend fun ensureSelf(ctx: Context) {
+        val id = Identity.get(ctx.applicationContext)
+        val dao = AppDb.get(ctx).contacts()
+        if (dao.get(id.body) == null)
+            dao.upsert(ContactEntity(id.body, Base64.encodeToString(id.publicKey, Base64.NO_WRAP), "Saved messages"))
+    }
+
     suspend fun send(ctx: Context, code: String, text: String) {
         val db = AppDb.get(ctx)
         // Notes to self ("Saved messages"): no radio, no receipts, instantly read.

@@ -62,6 +62,7 @@ private fun RadioScreen() {
         Text("${ctx.getString(R.string.app_name)} · ${if (running) "ON" else "OFF"} · peers: ${peers.size} · friends: ${online.size}",
             style = MaterialTheme.typography.titleMedium)
 
+        RadioCheck()
         Text("Same phone? Install nearMe + nearMe A, tap Start in both. They find each other automatically (loopback is built in). Two phones: just Start.", style = MaterialTheme.typography.bodySmall)
         var auto by remember { mutableStateOf(sp.getBoolean("autoAccept", false)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -116,18 +117,49 @@ private fun Root() {
             com.offlinemsg.ui.ChatScreen(c) { chat = null }
         } else {
             Row(Modifier.padding(horizontal = 8.dp)) {
-                listOf("Radio", "Pairing", "Theme").forEachIndexed { i, s ->
+                listOf("Radio", "Messages", "Pairing", "Theme").forEachIndexed { i, s ->
                     val label = if (i == 1 && unreadTotal > 0) "$s ✉$unreadTotal" else s
                     TextButton({ tab = i }) { Text(if (tab == i) "● $label" else label) }
                 }
             }
-            Box(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Box(Modifier.weight(1f).then(if (tab == 1) Modifier else Modifier.padding(horizontal = 16.dp))) {
                 when (tab) {
                     0 -> RadioScreen()
-                    1 -> com.offlinemsg.ui.PairingScreen { chat = it }
+                    1 -> com.offlinemsg.ui.MessagesTab()
+                    2 -> com.offlinemsg.ui.PairingScreen { chat = it }
                     else -> com.offlinemsg.ui.ThemeScreen()
                 }
             }
         }
     }
+}
+
+@Composable
+private fun RadioRow(name: String, on: Boolean?, action: String) {
+    val ctx = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("${if (on == true) "●" else "○"} $name ${when (on) { true -> "ON"; false -> "OFF"; null -> "?" }}",
+            Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        if (on != true) TextButton({ ctx.startActivity(Intent(action)) }) { Text("Turn on") }
+    }
+}
+
+/** Nearby needs Bluetooth + Wi-Fi + Location switched on (error 8007 = one of them is off). */
+@Composable
+private fun RadioCheck() {
+    val ctx = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(2000); tick++ } }
+    val bt = remember(tick) {
+        runCatching { ctx.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.isEnabled }.getOrNull()
+    }
+    val wifi = remember(tick) {
+        runCatching { (ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).isWifiEnabled }.getOrNull()
+    }
+    val loc = remember(tick) {
+        runCatching { ctx.getSystemService(android.location.LocationManager::class.java).isLocationEnabled }.getOrNull()
+    }
+    RadioRow("Bluetooth", bt, Settings.ACTION_BLUETOOTH_SETTINGS)
+    RadioRow("Wi-Fi", wifi, Settings.ACTION_WIFI_SETTINGS)
+    RadioRow("Location", loc, Settings.ACTION_LOCATION_SOURCE_SETTINGS)
 }

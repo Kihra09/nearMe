@@ -66,6 +66,7 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
                     val priv = X25519.generatePrivateKey()
                     ephPriv[e.id] = priv
                     transport.send(e.id, hello(priv))
+                    Bus.log("handshake: hello sent")
                 }
                 is TransportEvent.Disconnected -> {
                     ephPriv.remove(e.id); sessions.remove(e.id)
@@ -120,7 +121,7 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
 
     private suspend fun handle(ep: String, bytes: ByteArray) {
         val p = Packet.decode(bytes) ?: return
-        if (p.type == Packet.HELLO) return onHello(ep, p)
+        if (p.type == Packet.HELLO) { Bus.log("handshake: hello received"); return onHello(ep, p) }
         val code = codeByEp[ep] ?: return                 // only verified, paired peers
         if (!p.target.contentEquals(myTag)) return        // not for me
         val s = sessions[ep] ?: return

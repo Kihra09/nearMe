@@ -17,6 +17,9 @@ class NearbyTransport(ctx: Context) : Transport {
 
     private fun emit(e: TransportEvent) { _events.tryEmit(e) }
 
+    private fun hint(m: String?) =
+        if (m?.contains("8007") == true) " -> turn ON Bluetooth, Wi-Fi and Location (Radio tab shows which is off)" else ""
+
     private val payloadCb = object : PayloadCallback() {
         override fun onPayloadReceived(id: String, p: Payload) {
             p.asBytes()?.let { emit(TransportEvent.Received(id, it)) }
@@ -58,10 +61,10 @@ class NearbyTransport(ctx: Context) : Transport {
         val s = Strategy.P2P_CLUSTER
         client.startAdvertising(localName, SERVICE_ID, connCb,
             AdvertisingOptions.Builder().setStrategy(s).build())
-            .addOnFailureListener { emit(TransportEvent.Info("advertise fail: ${it.message}")) }
+            .addOnFailureListener { emit(TransportEvent.Info("advertise fail: ${it.message}${hint(it.message)}")) }
         client.startDiscovery(SERVICE_ID, discCb,
             DiscoveryOptions.Builder().setStrategy(s).build())
-            .addOnFailureListener { emit(TransportEvent.Info("discover fail: ${it.message}")) }
+            .addOnFailureListener { emit(TransportEvent.Info("discover fail: ${it.message}${hint(it.message)}")) }
     }
 
     override fun stop() {

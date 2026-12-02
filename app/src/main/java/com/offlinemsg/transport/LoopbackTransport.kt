@@ -7,11 +7,14 @@ import kotlinx.coroutines.flow.asSharedFlow
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.nio.ByteBuffer
+import kotlin.random.Random
 
 /**
  * Debug-only: lets two nearMe installs on the SAME phone (live <-> A) talk over 127.0.0.1 UDP.
- * Tests protocol/ACK/streak/chat logic, not the radios. Has keepalive + restart detection,
- * so stopping/restarting either app shows "out of range" / reconnects by itself.
+ * Datagram = [type][4-byte sender instance id][body]. A changed instance id means the peer app
+ * restarted, so we drop the old session and handshake again (fixes "connected but friends: 0").
+ * Keepalive every 2s; no traffic for 7s => disconnected.
  */
 class LoopbackTransport(
     private val listenPort: Int,
@@ -24,17 +27,18 @@ class LoopbackTransport(
     private val peerId = PEER_ID
     private var socket: DatagramSocket? = null
     private val jobs = mutableListOf<Job>()
+    private val myInstance: ByteArray = ByteBuffer.allocate(4).putInt(Random.nextInt()).array()
     @Volatile private var connected = false
     @Volatile private var lastRx = 0L
-    @Volatile private var connectedAt = 0L
+    @Volatile private var peerInstance = 0
 
     private fun raw(type: Byte, body: ByteArray = ByteArray(0)) {
-        val d = byteArrayOf(type) + body
+        val d = byteArrayOf(type) + myInstance + body
         runCatching { socket?.send(DatagramPacket(d, d.size, lo, peerPort)) }
     }
 
     private fun markConnected(announceFound: Boolean) {
-        connected = true; connectedAt = System.currentTimeMillis()
+        connected = true
         if (announceFound) _events.tryEmit(TransportEvent.Found(peerId, "loopback"))
         _events.tryEmit(TransportEvent.Connected(peerId))
     }
@@ -52,20 +56,22 @@ class LoopbackTransport(
             while (isActive) {
                 val p = DatagramPacket(buf, buf.size)
                 try { s.receive(p) } catch (e: Exception) { break }
-                if (p.length == 0) continue
+                if (p.length < 5) continue
                 val data = p.data.copyOf(p.length)
-                val now = System.currentTimeMillis()
-                lastRx = now
+                val inst = ByteBuffer.wrap(data, 1, 4).int
+                lastRx = System.currentTimeMillis()
                 if (!connected) {
+                    peerInstance = inst
                     markConnected(true)
-                } else if (data[0] == HELLO && now - connectedAt > 3000) {
-                    // peer app restarted: drop old session and re-handshake
+                } else if (inst != peerInstance) {
+                    // peer app restarted: drop the old session, handshake again
+                    peerInstance = inst
                     _events.tryEmit(TransportEvent.Disconnected(peerId))
                     markConnected(false)
                 }
                 when (data[0]) {
                     HELLO -> raw(ACK)
-                    DATA -> _events.tryEmit(TransportEvent.Received(peerId, data.copyOfRange(1, data.size)))
+                    DATA -> _events.tryEmit(TransportEvent.Received(peerId, data.copyOfRange(5, data.size)))
                 }
             }
         }
@@ -75,7 +81,7 @@ class LoopbackTransport(
                 else {
                     raw(KEEP)
                     if (System.currentTimeMillis() - lastRx > 7000) {
-                        connected = false
+                        connected = false; peerInstance = 0
                         _events.tryEmit(TransportEvent.Disconnected(peerId))
                     }
                 }
@@ -86,7 +92,7 @@ class LoopbackTransport(
 
     override fun stop() {
         jobs.forEach { it.cancel() }; jobs.clear()
-        socket?.close(); socket = null; connected = false
+        socket?.close(); socket = null; connected = false; peerInstance = 0
     }
 
     override fun send(id: String, bytes: ByteArray, tag: String?) {
@@ -96,6 +102,9 @@ class LoopbackTransport(
 
     companion object {
         const val PEER_ID = "loopback-peer"
-        private const val HELLO: Byte = 0; private const val ACK: Byte = 1; private const val DATA: Byte = 2; private const val KEEP: Byte = 3
+        private const val HELLO: Byte = 0
+        private const val ACK: Byte = 1
+        private const val DATA: Byte = 2
+        private const val KEEP: Byte = 3
     }
 }
