@@ -19,9 +19,11 @@ import com.offlinemsg.crypto.Verify
 import com.offlinemsg.data.*
 import com.offlinemsg.protocol.Packet
 import com.offlinemsg.streak.StreakEngine
+import com.offlinemsg.transport.LoopbackTransport
 import com.offlinemsg.transport.Transport
 import com.offlinemsg.transport.TransportEvent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
@@ -68,7 +70,8 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
                 is TransportEvent.Disconnected -> {
                     ephPriv.remove(e.id); sessions.remove(e.id)
                     codeByEp.remove(e.id)?.let { code ->
-                        epByCode.remove(code); Bus.online.update { s -> s - code }
+                        epByCode.remove(code, e.id)
+                        if (!codeByEp.containsValue(code)) Bus.online.update { s -> s - code }
                     }
                     if (pending.entries.removeIf { it.value.ep == e.id }) publishRequests()
                 }
@@ -128,6 +131,7 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
                 val text = String(plain)
                 val fresh = db.messages().insert(MessageEntity(mid, code, false, text,
                     System.currentTimeMillis(), SystemClock.elapsedRealtime(), State.DELIVERED)) != -1L
+                Bus.typing.update { it - code }
                 Repo.enqueueAck(db, code, mid, AckType.DELIVERED)
                 flushAcks(code)
                 if (fresh && StreakEngine.onMessage(appCtx, db, code, false)) sendStreak(code)
@@ -136,6 +140,10 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
             }
             Packet.ACK_DELIVERED -> db.messages().setState(mid, State.DELIVERED)
             Packet.ACK_READ -> db.messages().setState(mid, State.READ)
+            Packet.TYPING -> {
+                Bus.typing.update { it + code }
+                scope.launch { delay(3500); Bus.typing.update { it - code } }
+            }
             Packet.STREAK_SYNC -> if (plain.size >= 12) {
                 val b = ByteBuffer.wrap(plain)
                 val count = b.int; val day = b.long
@@ -155,7 +163,7 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
         if (c == null) {
             val nick = String(p.payload, 128, p.payload.size - 128).ifBlank { "Someone" }
             pending[code] = Pending(ep, p, pub, nick)
-            val auto = appCtx.getSharedPreferences("radio", Context.MODE_PRIVATE).getBoolean("autoAccept", false)
+            val auto = ep == LoopbackTransport.PEER_ID || appCtx.getSharedPreferences("radio", Context.MODE_PRIVATE).getBoolean("autoAccept", false)
             if (auto) { acceptRequest(code); return }
             publishRequests()
             Bus.log("friend request from $nick (${FriendCode.format(code)}) - open Pairing tab")
@@ -213,6 +221,17 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
             sendEnc(ep, t, UUID.fromString(a.targetMessageId), code, ByteArray(0))
             db.acks().delete(a.ackId)
         }
+    }
+
+    private var lastTyping = 0L
+
+    /** Tell the friend we are typing (throttled). */
+    fun sendTyping(code: String) {
+        val ep = epByCode[code] ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastTyping < 2000) return
+        lastTyping = now
+        sendEnc(ep, Packet.TYPING, UUID.randomUUID(), code, ByteArray(0))
     }
 
     suspend fun sendStreak(code: String) {

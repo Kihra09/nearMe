@@ -21,7 +21,7 @@ class LoopbackTransport(
     private val _events = MutableSharedFlow<TransportEvent>(extraBufferCapacity = 64)
     override val events: SharedFlow<TransportEvent> = _events.asSharedFlow()
     private val lo = InetAddress.getByName("127.0.0.1")
-    private val peerId = "loopback-peer"
+    private val peerId = PEER_ID
     private var socket: DatagramSocket? = null
     private val jobs = mutableListOf<Job>()
     @Volatile private var connected = false
@@ -94,7 +94,8 @@ class LoopbackTransport(
         if (tag != null) _events.tryEmit(TransportEvent.Sent(tag))
     }
 
-    private companion object {
-        const val HELLO: Byte = 0; const val ACK: Byte = 1; const val DATA: Byte = 2; const val KEEP: Byte = 3
+    companion object {
+        const val PEER_ID = "loopback-peer"
+        private const val HELLO: Byte = 0; private const val ACK: Byte = 1; private const val DATA: Byte = 2; private const val KEEP: Byte = 3
     }
 }

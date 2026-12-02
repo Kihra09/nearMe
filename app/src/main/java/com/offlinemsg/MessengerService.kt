@@ -33,9 +33,9 @@ class MessengerService : Service() {
         try {
             collectJob?.cancel()
             transport?.stop()
-            val loop = getSharedPreferences("radio", MODE_PRIVATE).getBoolean("loopback", false)
-            val t: Transport = if (loop && BuildConfig.DEBUG)
-                LoopbackTransport(BuildConfig.LISTEN_PORT, BuildConfig.PEER_PORT, scope)
+            val t: Transport = if (BuildConfig.DEBUG)
+                CompositeTransport(NearbyTransport(this),
+                    LoopbackTransport(BuildConfig.LISTEN_PORT, BuildConfig.PEER_PORT, scope))
             else NearbyTransport(this)
             transport = t
             val eng = com.offlinemsg.core.Engine(applicationContext, scope, t)
@@ -44,7 +44,10 @@ class MessengerService : Service() {
             val name = "${Build.MODEL}-${(1000..9999).random()}"
             t.start(name)
             Bus.running.value = true
-            Bus.log("started as $name (${if (t is LoopbackTransport) "loopback" else "nearby"})")
+            Bus.log("started as $name (${if (t is CompositeTransport) "nearby + same-phone loopback" else "nearby"})")
+            scope.launch(Dispatchers.IO) {
+                com.offlinemsg.core.SelfTest.run(applicationContext).filter { it.contains("FAIL") }.forEach { Bus.log(it) }
+            }
         } catch (e: Throwable) {
             Bus.log("START FAILED: ${e.javaClass.simpleName}: ${e.message}")
             shutdown()

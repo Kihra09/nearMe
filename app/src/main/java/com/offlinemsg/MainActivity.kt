@@ -62,11 +62,7 @@ private fun RadioScreen() {
         Text("${ctx.getString(R.string.app_name)} · ${if (running) "ON" else "OFF"} · peers: ${peers.size} · friends: ${online.size}",
             style = MaterialTheme.typography.titleMedium)
 
-        if (BuildConfig.DEBUG) Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(loopback, { loopback = it; sp.edit().putBoolean("loopback", it).apply() }, enabled = !running)
-            Spacer(Modifier.width(8.dp)); Text("Loopback (same-phone test)")
-        }
-        Text("Same phone (nearMe + nearMe A)? Loopback + Auto-accept ON in both, Start both. Two phones: Loopback OFF.", style = MaterialTheme.typography.bodySmall)
+        Text("Same phone? Install nearMe + nearMe A, tap Start in both. They find each other automatically (loopback is built in). Two phones: just Start.", style = MaterialTheme.typography.bodySmall)
         var auto by remember { mutableStateOf(sp.getBoolean("autoAccept", false)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(auto, { auto = it; sp.edit().putBoolean("autoAccept", it).apply() })
@@ -109,6 +105,9 @@ private fun RadioScreen() {
 @Composable
 private fun Root() {
     var tab by remember { mutableIntStateOf(0) }
+    val rctx = LocalContext.current
+    val unreadRows by remember { com.offlinemsg.data.AppDb.get(rctx).messages().unreadCounts() }.collectAsState(emptyList())
+    val unreadTotal = unreadRows.sumOf { it.n }
     var chat by remember { mutableStateOf<com.offlinemsg.data.ContactEntity?>(null) }
     androidx.activity.compose.BackHandler(enabled = chat != null) { chat = null }
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -118,7 +117,8 @@ private fun Root() {
         } else {
             Row(Modifier.padding(horizontal = 8.dp)) {
                 listOf("Radio", "Pairing", "Theme").forEachIndexed { i, s ->
-                    TextButton({ tab = i }) { Text(if (tab == i) "● $s" else s) }
+                    val label = if (i == 1 && unreadTotal > 0) "$s ✉$unreadTotal" else s
+                    TextButton({ tab = i }) { Text(if (tab == i) "● $label" else label) }
                 }
             }
             Box(Modifier.weight(1f).padding(horizontal = 16.dp)) {

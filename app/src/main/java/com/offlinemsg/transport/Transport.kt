@@ -1,6 +1,6 @@
 package com.offlinemsg.transport
 
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.Flow
 
 sealed interface TransportEvent {
     data class Found(val id: String, val name: String) : TransportEvent
@@ -14,7 +14,7 @@ sealed interface TransportEvent {
 
 /** Swap-able radio layer: Nearby in production, Loopback for one-phone tests. */
 interface Transport {
-    val events: SharedFlow<TransportEvent>
+    val events: Flow<TransportEvent>
     fun start(localName: String)
     fun stop()
     /** tag (e.g. message id) is echoed back in TransportEvent.Sent once the bytes left the radio. */

@@ -37,6 +37,8 @@ fun ChatScreen(c: ContactEntity, onBack: () -> Unit) {
     val live by remember(c.friendCode) { db.contacts().observe(c.friendCode) }.collectAsState(c)
     val online by Bus.online.collectAsState()
     val peers by Bus.peers.collectAsState()
+    val typing by Bus.typing.collectAsState()
+    val lines by Bus.lines.collectAsState()
     val fg by Bus.foreground.collectAsState()
     val theme by ThemeStore.state.collectAsState()
     var text by remember { mutableStateOf("") }
@@ -44,6 +46,9 @@ fun ChatScreen(c: ContactEntity, onBack: () -> Unit) {
     val fmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     var toast by remember { mutableStateOf("") }
     var armed by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val shown = if (query.isBlank()) msgs else msgs.filter { it.bodyText.contains(query, ignoreCase = true) }
     val isSelf = remember(c.friendCode) { Identity.get(ctx).body == c.friendCode }
     val cm = remember { ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
     fun copyText(label: String, s: String) { cm.setPrimaryClip(ClipData.newPlainText(label, s)) }
@@ -74,15 +79,19 @@ fun ChatScreen(c: ContactEntity, onBack: () -> Unit) {
                     OutlinedText(contact.nickname, Color.White, theme.outline, theme.strokeWidth, MaterialTheme.typography.titleMedium)
                     OutlinedText(when {
                         isSelf -> "notes to self · no radio needed"
+                        c.friendCode in typing -> "typing…"
                         c.friendCode in online -> "in range · encrypted"
                         peers.isNotEmpty() -> "device nearby · verifying…"
-                        else -> "out of range"
+                        else -> "out of range · ${lines.firstOrNull().orEmpty().take(50)}"
                     }, Color.White,
                         theme.outline, theme.strokeWidth, MaterialTheme.typography.labelSmall)
                 }
                 if (StreakMath.alive(contact, today)) {
                     OutlinedText("🔥 ${contact.streakCount}", Color.White, theme.outline, theme.strokeWidth,
                         MaterialTheme.typography.titleMedium, Modifier.padding(end = 12.dp))
+                }
+                TextButton({ searching = !searching; if (!searching) query = "" }) {
+                    OutlinedText("🔍", Color.White, theme.outline, theme.strokeWidth, MaterialTheme.typography.titleMedium)
                 }
                 TextButton({ copyText("chat", chatText()); toast = "Chat copied" }) {
                     OutlinedText("⧉", Color.White, theme.outline, theme.strokeWidth, MaterialTheme.typography.titleMedium)
@@ -96,15 +105,24 @@ fun ChatScreen(c: ContactEntity, onBack: () -> Unit) {
                     OutlinedText("🗑", Color.White, theme.outline, theme.strokeWidth, MaterialTheme.typography.titleMedium)
                 }
             }
+            if (searching) OutlinedTextField(
+                query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp), singleLine = true,
+                placeholder = { Text("Search this chat") },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedContainerColor = Color(0x66000000), unfocusedContainerColor = Color(0x66000000),
+                    cursorColor = Color.White,
+                ),
+            )
             LazyColumn(Modifier.weight(1f), reverseLayout = true, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                itemsIndexed(msgs.asReversed(), key = { _, m -> m.messageId }) { i, m ->
-                    val o = msgs.lastIndex - i
+                itemsIndexed(shown.asReversed(), key = { _, m -> m.messageId }) { i, m ->
+                    val o = shown.lastIndex - i
                     fun near(x: MessageEntity?) =
                         x != null && x.isOutgoing == m.isOutgoing && abs(x.senderWallTime - m.senderWallTime) <= 60_000
                     MessageBubble(
                         m.bodyText, m.isOutgoing, fmt.format(Date(m.senderWallTime)),
                         if (m.isOutgoing) status(m.deliveryState) else null, theme,
-                        near(msgs.getOrNull(o - 1)), near(msgs.getOrNull(o + 1)),
+                        near(shown.getOrNull(o - 1)), near(shown.getOrNull(o + 1)),
                         onClick = { copyText("message", m.bodyText); toast = "Message copied" },
                     )
                 }
@@ -114,7 +132,7 @@ fun ChatScreen(c: ContactEntity, onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    text, { text = it }, Modifier.weight(1f), placeholder = { Text("Message") },
+                    text, { text = it; if (it.isNotEmpty() && !isSelf) Bus.engine?.sendTyping(c.friendCode) }, Modifier.weight(1f), placeholder = { Text("Message") },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                         focusedContainerColor = Color(0x66000000), unfocusedContainerColor = Color(0x66000000),

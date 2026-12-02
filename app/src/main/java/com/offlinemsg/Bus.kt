@@ -12,6 +12,7 @@ object Bus {
     val online = MutableStateFlow<Set<String>>(emptySet())           // verified friend codes in range
     val requests = MutableStateFlow<Map<String, String>>(emptyMap()) // friend code -> nickname (unpaired, verified)
     val openChat = MutableStateFlow<String?>(null)
+    val typing = MutableStateFlow<Set<String>>(emptySet())           // friend codes currently typing to us
     val foreground = MutableStateFlow(false)
     @Volatile var engine: Engine? = null
 
