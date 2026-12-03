@@ -2,7 +2,16 @@ package com.offlinemsg.data
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN myReaction TEXT")
+        db.execSQL("ALTER TABLE messages ADD COLUMN theirReaction TEXT")
+    }
+}
 
 object State { const val QUEUED = 0; const val SENT = 1; const val DELIVERED = 2; const val READ = 3 }
 object AckType { const val DELIVERED = 0; const val READ = 1 }
@@ -27,6 +36,8 @@ data class MessageEntity(
     val senderWallTime: Long,
     val monotonicBootTime: Long,
     val deliveryState: Int,
+    val myReaction: String? = null,
+    val theirReaction: String? = null,
 )
 
 @Entity(tableName = "pending_acks", indices = [Index("targetFriendCode")])
@@ -84,6 +95,21 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE friendCode = :c")
     suspend fun deleteFor(c: String)
+
+    @Query("DELETE FROM messages")
+    suspend fun deleteAll()
+
+    @Query("UPDATE messages SET myReaction = :r WHERE messageId = :id")
+    suspend fun setMy(id: String, r: String?)
+
+    @Query("UPDATE messages SET theirReaction = :r WHERE messageId = :id")
+    suspend fun setTheir(id: String, r: String?)
+
+    @Query("SELECT * FROM messages WHERE friendCode = :c AND myReaction IS NOT NULL")
+    suspend fun reactedByMe(c: String): List<MessageEntity>
+
+    @Query("SELECT COUNT(*) FROM messages")
+    fun countAll(): Flow<Int>
 }
 
 @Dao
@@ -100,7 +126,7 @@ interface AckDao {
 
 @Database(
     entities = [ContactEntity::class, MessageEntity::class, PendingAckEntity::class],
-    version = 2, exportSchema = false,
+    version = 3, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun contacts(): ContactDao
@@ -111,7 +137,7 @@ abstract class AppDb : RoomDatabase() {
         @Volatile private var i: AppDb? = null
         fun get(ctx: Context): AppDb = i ?: synchronized(this) {
             i ?: Room.databaseBuilder(ctx.applicationContext, AppDb::class.java, "msgr.db")
-                .fallbackToDestructiveMigration().build().also { i = it }
+                .addMigrations(MIGRATION_2_3).fallbackToDestructiveMigration().build().also { i = it }
         }
     }
 }

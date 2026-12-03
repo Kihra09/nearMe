@@ -2,14 +2,15 @@ package com.offlinemsg.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -17,9 +18,9 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -30,6 +31,7 @@ import com.offlinemsg.Bus
 import com.offlinemsg.crypto.Identity
 import com.offlinemsg.data.AppDb
 import com.offlinemsg.data.ContactEntity
+import com.offlinemsg.data.MessageEntity
 import com.offlinemsg.data.Repo
 import com.offlinemsg.streak.ClockGuard
 import com.offlinemsg.streak.StreakMath
@@ -37,9 +39,10 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 
-/** Messaging-only tab: dark TikTok-style inbox + chat in Needy-Streamer-Overload accent colours. */
+/** Messaging-only tab: Needy-Streamer "JINE" style inbox + chat windows. */
 @Composable
 fun MessagesTab() {
     var open by remember { mutableStateOf<ContactEntity?>(null) }
@@ -70,77 +73,77 @@ private fun InboxScreen(onOpen: (ContactEntity) -> Unit) {
         lastMsgs.firstOrNull { it.friendCode == c.friendCode }?.senderWallTime ?: 0L
     }
 
-    Column(Modifier.fillMaxSize().background(Nso.Bg)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Messages", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("✓ Read all", color = Nso.Pink, fontSize = 13.sp,
-                modifier = Modifier.clickable { scope.launch { rows.forEach { Repo.markRead(db, it.friendCode) } } }
-                    .padding(end = 14.dp))
-            Text("● ${online.size} nearby", color = Nso.Sky, fontSize = 13.sp)
+    NsoWindow("JINE - Messages", Modifier.fillMaxSize().padding(8.dp), fillHeight = true) {
+        Row(Modifier.fillMaxWidth().background(Nso.Header).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("* ${online.size} nearby", color = Nso.Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            NsoButton("Read all") { scope.launch { rows.forEach { Repo.markRead(db, it.friendCode) } } }
         }
         val active = rows.filter { it.friendCode in online }
         if (active.isNotEmpty()) {
             Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 active.forEach { c ->
                     Column(Modifier.clickable { onOpen(c) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Avatar(c.nickname, 58.dp, ring = true)
-                        Text(c.nickname.take(9), color = Nso.Soft, fontSize = 11.sp)
+                        Avatar(c.nickname, 52.dp, ring = true)
+                        Text(c.nickname.take(9), color = Nso.Ink, fontSize = 11.sp)
                     }
                 }
             }
         }
         if (rows.isEmpty()) {
-            Text("No chats yet. Pair a friend in the Pairing tab.", color = Nso.Soft, modifier = Modifier.padding(24.dp))
+            Text("No chats yet. Pair a friend in the Friends window.", color = Nso.Ink, modifier = Modifier.padding(20.dp))
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(rows, key = { it.friendCode }) { c ->
                 val isSelf = c.friendCode == myCode
                 val n = unread.firstOrNull { it.friendCode == c.friendCode }?.n ?: 0
                 val last = lastMsgs.firstOrNull { it.friendCode == c.friendCode }
                 val isTyping = c.friendCode in typing
                 val preview = when {
-                    isTyping -> "typing…"
+                    isTyping -> "typing..."
                     last != null -> (if (last.isOutgoing) "You: " else "") + last.bodyText
                     isSelf -> "Notes to yourself"
-                    else -> "Say hi 👋"
+                    else -> "Say hi!"
                 }
                 val time = last?.let {
                     val t = it.senderWallTime
                     if (abs(System.currentTimeMillis() - t) < 86_400_000L) hm.format(Date(t)) else day.format(Date(t))
                 } ?: ""
+                Column {
                 Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(c) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().clickable { onOpen(c) }.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Avatar(c.nickname, 54.dp, ring = n > 0)
-                    Spacer(Modifier.width(12.dp))
+                    Avatar(c.nickname, 46.dp, ring = n > 0)
+                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            (if (isSelf) "📌 " else "") + c.nickname + (if (StreakMath.alive(c, today)) "  🔥${c.streakCount}" else ""),
-                            color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                            (if (isSelf) "[pin] " else "") + c.nickname +
+                                (if (StreakMath.alive(c, today)) "  \uD83D\uDD25${c.streakCount}" else ""),
+                            color = Nso.Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             preview,
-                            color = if (isTyping) Nso.Sky else if (n > 0) Color.White else Nso.Soft,
-                            fontWeight = if (n > 0) FontWeight.SemiBold else FontWeight.Normal,
-                            fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (isTyping) Nso.TitleBar else Nso.Ink.copy(alpha = if (n > 0) 1f else 0.7f),
+                            fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(time, color = Nso.Soft, fontSize = 12.sp)
+                        Text(time, color = Nso.Ink.copy(alpha = 0.6f), fontSize = 11.sp)
                         if (n > 0) {
                             Box(
-                                Modifier.padding(top = 4.dp).size(20.dp).clip(CircleShape).background(Nso.HotPink),
-                                contentAlignment = Alignment.Center,
+                                Modifier.padding(top = 4.dp).background(Nso.HotPink).border(1.dp, Nso.Border)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp),
                             ) { Text("$n", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                         } else if (c.friendCode in online) {
-                            Box(Modifier.padding(top = 8.dp).size(9.dp).clip(CircleShape).background(Nso.Sky))
+                            Box(Modifier.padding(top = 8.dp).size(9.dp).background(Nso.Sky).border(1.dp, Nso.Border))
                         }
                     }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Nso.Border.copy(alpha = 0.25f)))
                 }
             }
         }
@@ -162,10 +165,31 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
     val contact = live ?: c
     val isSelf = remember(c.friendCode) { Identity.get(ctx).body == c.friendCode }
     val hm = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val dayFmt = remember { SimpleDateFormat("EEE d MMM", Locale.getDefault()) }
     var text by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf<MessageEntity?>(null) }
     val today = remember(msgs.size) {
         val t = ClockGuard.check(ctx).trustedWall
         StreakMath.dayOf(t, StreakMath.tzOffset(t))
+    }
+
+    fun stamp(t: Long): String {
+        val now = System.currentTimeMillis()
+        val d = Math.floorDiv(t + TimeZone.getDefault().getOffset(t), 86_400_000L)
+        val n = Math.floorDiv(now + TimeZone.getDefault().getOffset(now), 86_400_000L)
+        return when (n - d) {
+            0L -> hm.format(Date(t))
+            1L -> "Yesterday ${hm.format(Date(t))}"
+            else -> "${dayFmt.format(Date(t))} ${hm.format(Date(t))}"
+        }
+    }
+
+    fun react(m: MessageEntity, e: String) {
+        val next = if (m.myReaction == e) null else e
+        scope.launch {
+            db.messages().setMy(m.messageId, next)
+            Bus.engine?.sendReaction(c.friendCode, m.messageId, next ?: "")
+        }
     }
 
     DisposableEffect(c.friendCode) {
@@ -175,105 +199,131 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
     LaunchedEffect(msgs.size, fg) { if (fg) Repo.markRead(db, c.friendCode) }
 
     val status = when {
-        isSelf -> "Saved messages · only you"
-        c.friendCode in typing -> "typing…"
-        c.friendCode in online -> "Active now · encrypted"
-        peers.isNotEmpty() -> "Device nearby · verifying…"
-        else -> "Out of range · ${lines.firstOrNull().orEmpty().take(40)}"
+        isSelf -> "Saved messages - only you"
+        c.friendCode in typing -> "typing..."
+        c.friendCode in online -> "Active now - encrypted"
+        peers.isNotEmpty() -> "Device nearby - verifying..."
+        else -> "Out of range - ${lines.firstOrNull().orEmpty().take(40)}"
     }
-    val statusColor = if (c.friendCode in typing || c.friendCode in online) Nso.Sky else Nso.Soft
     val lastOut = msgs.indexOfLast { it.isOutgoing }
 
-    Column(Modifier.fillMaxSize().background(Nso.Bg).imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("‹", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable(onClick = onBack).padding(horizontal = 12.dp))
-            Avatar(contact.nickname, 40.dp, ring = c.friendCode in online)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(contact.nickname, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(status, color = statusColor, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (StreakMath.alive(contact, today)) {
-                Text("🔥 ${contact.streakCount}", color = Nso.Yellow, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(end = 12.dp))
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Nso.Panel))
-
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(), reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            itemsIndexed(msgs.asReversed(), key = { _, m -> m.messageId }) { i, m ->
-                val o = msgs.lastIndex - i
-                val prev = msgs.getOrNull(o - 1)
-                val next = msgs.getOrNull(o + 1)
-                val sameAsPrev = prev != null && prev.isOutgoing == m.isOutgoing && m.senderWallTime - prev.senderWallTime <= 60_000
-                val sameAsNext = next != null && next.isOutgoing == m.isOutgoing && next.senderWallTime - m.senderWallTime <= 60_000
-                val showTime = prev == null || m.senderWallTime - prev.senderWallTime > 30 * 60_000
-                val r = 20.dp
-                val s = 5.dp
-                val shape = if (m.isOutgoing)
-                    RoundedCornerShape(r, if (sameAsPrev) s else r, if (sameAsNext) s else r, r)
-                else
-                    RoundedCornerShape(if (sameAsPrev) s else r, r, r, if (sameAsNext) s else r)
-                val bg = if (m.isOutgoing) Modifier.background(Nso.SentBrush, shape) else Modifier.background(Nso.Received, shape)
-
-                Column(Modifier.fillMaxWidth().padding(top = if (sameAsPrev) 2.dp else 8.dp)) {
-                    if (showTime) {
-                        Text(hm.format(Date(m.senderWallTime)), color = Nso.Soft, fontSize = 12.sp,
-                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp))
-                    }
-                    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.isOutgoing) Alignment.CenterEnd else Alignment.CenterStart) {
-                        Text(m.bodyText, color = Color.White, fontSize = 16.sp,
-                            modifier = Modifier.widthIn(max = 290.dp).then(bg).padding(horizontal = 14.dp, vertical = 9.dp))
-                    }
-                    if (m.isOutgoing && o == lastOut) {
-                        val label = when (m.deliveryState) { 0 -> "Sending…"; 1 -> "Sent"; 2 -> "Delivered"; else -> "Seen" }
-                        Text(label, color = Nso.Soft, fontSize = 11.sp,
-                            modifier = Modifier.align(Alignment.End).padding(top = 2.dp, end = 4.dp))
-                    }
+    Column(Modifier.fillMaxSize().padding(8.dp).imePadding()) {
+        NsoWindow(contact.nickname, Modifier.weight(1f).fillMaxWidth(), body = Nso.ChatPink, fillHeight = true) {
+            Row(Modifier.fillMaxWidth().background(Nso.Header).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                NsoButton("< Back", onClick = onBack)
+                Spacer(Modifier.width(8.dp))
+                Text(status, color = Nso.Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f))
+                if (StreakMath.alive(contact, today)) {
+                    Text("\uD83D\uDD25 ${contact.streakCount}", color = Nso.Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
-        }
 
-        if (text.isEmpty()) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(), reverseLayout = true,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             ) {
-                listOf("👋", "❤️", "😂", "👍", "🔥", "😭", "🥺", "✨").forEach { e ->
-                    Text(e, fontSize = 22.sp,
-                        modifier = Modifier.clip(CircleShape).background(Nso.Panel)
-                            .clickable { scope.launch { Repo.send(ctx, c.friendCode, e) } }
-                            .padding(horizontal = 12.dp, vertical = 6.dp))
+                itemsIndexed(msgs.asReversed(), key = { _, m -> m.messageId }) { i, m ->
+                    val o = msgs.lastIndex - i
+                    val prev = msgs.getOrNull(o - 1)
+                    val next = msgs.getOrNull(o + 1)
+                    val sameAsPrev = prev != null && prev.isOutgoing == m.isOutgoing && m.senderWallTime - prev.senderWallTime <= 60_000
+                    val sameAsNext = next != null && next.isOutgoing == m.isOutgoing && next.senderWallTime - m.senderWallTime <= 60_000
+                    val showTime = prev == null || m.senderWallTime - prev.senderWallTime > 30 * 60_000
+                    val shape = RoundedCornerShape(10.dp)
+                    val bubbleMod = Modifier.widthIn(max = 250.dp)
+                        .background(if (m.isOutgoing) Nso.BubbleOut else Nso.BubbleIn, shape)
+                        .pointerInput(m.messageId) {
+                            detectTapGestures(onDoubleTap = { react(m, "\u2764\uFE0F") }, onLongPress = { picking = m })
+                        }
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+
+                    Column(Modifier.fillMaxWidth().padding(top = if (sameAsPrev) 3.dp else 10.dp)) {
+                        if (showTime) {
+                            Text(stamp(m.senderWallTime), color = Nso.Ink.copy(alpha = 0.7f), fontSize = 11.sp,
+                                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                        }
+                        if (m.isOutgoing) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
+                                if (o == lastOut) {
+                                    val label = when (m.deliveryState) { 0 -> "Sending..."; 1 -> "Sent"; 2 -> "Delivered"; else -> "Read" }
+                                    Text(label, color = Nso.Ink.copy(alpha = 0.75f), fontSize = 11.sp, modifier = Modifier.padding(end = 6.dp))
+                                }
+                                Text(m.bodyText, color = Nso.BubbleOutInk, fontSize = 15.sp, modifier = bubbleMod)
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                                if (!sameAsNext) Avatar(contact.nickname, 28.dp) else Spacer(Modifier.width(28.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(m.bodyText, color = Nso.Ink, fontSize = 15.sp, modifier = bubbleMod)
+                            }
+                        }
+                        val rx = listOfNotNull(m.theirReaction, m.myReaction).joinToString(" ")
+                        if (rx.isNotEmpty()) {
+                            Box(
+                                Modifier.fillMaxWidth().padding(horizontal = if (m.isOutgoing) 4.dp else 38.dp),
+                                contentAlignment = if (m.isOutgoing) Alignment.CenterEnd else Alignment.CenterStart,
+                            ) {
+                                Text(rx, fontSize = 13.sp,
+                                    modifier = Modifier.background(Nso.Header, RoundedCornerShape(8.dp))
+                                        .border(1.dp, Nso.Border, RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp))
+                            }
+                        }
+                    }
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextField(
-                text, { text = it; if (it.isNotEmpty() && !isSelf) Bus.engine?.sendTyping(c.friendCode) },
-                Modifier.weight(1f),
-                placeholder = { Text("Send a message...", color = Nso.Soft) },
-                shape = RoundedCornerShape(26.dp), maxLines = 4,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Nso.Panel, unfocusedContainerColor = Nso.Panel,
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                    focusedTextColor = Color.White, unfocusedTextColor = Color.White, cursorColor = Nso.Pink,
-                ),
-            )
-            Spacer(Modifier.width(8.dp))
-            val ready = text.isNotBlank()
-            Box(
-                Modifier.size(46.dp).clip(CircleShape)
-                    .background(if (ready) Nso.SentBrush else SolidColor(Nso.Panel))
-                    .clickable(enabled = ready) {
-                        val t = text.trim(); text = ""
-                        scope.launch { Repo.send(ctx, c.friendCode, t) }
-                    },
-                contentAlignment = Alignment.Center,
-            ) { Text("➤", color = if (ready) Color.White else Nso.Soft, fontSize = 18.sp) }
+
+            picking?.let { pm ->
+                Row(
+                    Modifier.fillMaxWidth().background(Nso.Header).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("React:", color = Nso.Ink, fontSize = 12.sp)
+                    listOf("\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDC4D", "\uD83D\uDE2D", "\uD83D\uDD25", "\u2728").forEach { e ->
+                        Text(e, fontSize = 22.sp,
+                            modifier = Modifier.background(Nso.WinBody).border(2.dp, Nso.Border)
+                                .clickable { react(pm, e); picking = null }.padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
+                    NsoButton("X") { picking = null }
+                }
+            }
+            if (text.isEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf("\uD83D\uDC4B", "\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDC4D", "\uD83D\uDD25", "\uD83D\uDE2D", "\uD83E\uDD7A", "\u2728").forEach { e ->
+                        Text(e, fontSize = 20.sp,
+                            modifier = Modifier.background(Nso.Header).border(2.dp, Nso.Border)
+                                .clickable { scope.launch { Repo.send(ctx, c.friendCode, e) } }
+                                .padding(horizontal = 8.dp, vertical = 2.dp))
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().background(Nso.Header).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextField(
+                    text, { text = it; if (it.isNotEmpty() && !isSelf) Bus.engine?.sendTyping(c.friendCode) },
+                    Modifier.weight(1f).border(2.dp, Nso.Border),
+                    placeholder = { Text("type a message...", color = Nso.Ink.copy(alpha = 0.5f)) },
+                    shape = RectangleShape, maxLines = 4,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
+                        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                        focusedTextColor = Nso.Ink, unfocusedTextColor = Nso.Ink, cursorColor = Nso.TitleBar,
+                    ),
+                )
+                Spacer(Modifier.width(6.dp))
+                val ready = text.isNotBlank()
+                Box(
+                    Modifier.background(if (ready) Nso.BubbleOut else Nso.WinBody).border(2.dp, Nso.Border)
+                        .clickable(enabled = ready) {
+                            val t = text.trim(); text = ""
+                            scope.launch { Repo.send(ctx, c.friendCode, t) }
+                        }.padding(horizontal = 12.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text("SEND", color = Nso.BubbleOutInk, fontSize = 13.sp) }
+            }
         }
     }
 }

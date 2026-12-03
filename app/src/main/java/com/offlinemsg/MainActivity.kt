@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,7 +26,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.offlinemsg.theme.ThemeStore.init(applicationContext)
-        setContent { MaterialTheme { Root() } }
+        setContent { com.offlinemsg.ui.NsoTheme { Root() } }
     }
 
     override fun onStart() { super.onStart(); Bus.foreground.value = true }
@@ -48,7 +50,7 @@ private fun RadioScreen() {
     var loopback by remember { mutableStateOf(sp.getBoolean("loopback", false)) }
     // restart the radio automatically if it was on last time
     LaunchedEffect(Unit) {
-        if (sp.getBoolean("wasOn", false) && !Bus.running.value && Perms.missing(ctx).isEmpty()) startSvc(ctx, loopback)
+        if (sp.getBoolean("wasOn", false) && sp.getBoolean("autostart", true) && !Bus.running.value && Perms.missing(ctx).isEmpty()) startSvc(ctx, loopback)
     }
 
     val permLauncher = rememberLauncherForActivityResult(
@@ -59,9 +61,10 @@ private fun RadioScreen() {
     }
 
     Column(Modifier.fillMaxSize().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("${ctx.getString(R.string.app_name)} · ${if (running) "ON" else "OFF"} · peers: ${peers.size} · friends: ${online.size}",
+        Text("${ctx.getString(R.string.app_name)} v${BuildConfig.VERSION_NAME} · ${if (running) "ON" else "OFF"} · peers: ${peers.size} · friends: ${online.size}",
             style = MaterialTheme.typography.titleMedium)
 
+        com.offlinemsg.ui.TaskManagerWindow()
         RadioCheck()
         Text("Same phone? Install nearMe + nearMe A, tap Start in both. They find each other automatically (loopback is built in). Two phones: just Start.", style = MaterialTheme.typography.bodySmall)
         var auto by remember { mutableStateOf(sp.getBoolean("autoAccept", false)) }
@@ -110,31 +113,32 @@ private fun RadioScreen() {
 
 @Composable
 private fun Root() {
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(if (Bus.running.value) 1 else 0) }
     val rctx = LocalContext.current
     val unreadRows by remember { com.offlinemsg.data.AppDb.get(rctx).messages().unreadCounts() }.collectAsState(emptyList())
     val unreadTotal = unreadRows.sumOf { it.n }
     var chat by remember { mutableStateOf<com.offlinemsg.data.ContactEntity?>(null) }
     androidx.activity.compose.BackHandler(enabled = chat != null) { chat = null }
-    Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        val c = chat
-        if (c != null) {
-            com.offlinemsg.ui.ChatScreen(c) { chat = null }
-        } else {
-            Row(Modifier.padding(horizontal = 8.dp)) {
-                listOf("Radio", "Messages", "Pairing", "Theme").forEachIndexed { i, s ->
-                    val label = if (i == 1 && unreadTotal > 0) "$s ✉$unreadTotal" else s
-                    TextButton({ tab = i }) { Text(if (tab == i) "● $label" else label) }
+    Box(Modifier.fillMaxSize()) {
+        com.offlinemsg.ui.PatternBackground(Modifier.fillMaxSize())
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                val c = chat
+                if (c != null) {
+                    com.offlinemsg.ui.ChatScreen(c) { chat = null }
+                } else {
+                    Box(Modifier.fillMaxSize().then(if (tab == 1) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 6.dp))) {
+                        when (tab) {
+                            0 -> RadioScreen()
+                            1 -> com.offlinemsg.ui.MessagesTab()
+                            2 -> com.offlinemsg.ui.PairingScreen { chat = it }
+                            3 -> com.offlinemsg.ui.ThemeScreen()
+                            else -> com.offlinemsg.ui.SettingsScreen()
+                        }
+                    }
                 }
             }
-            Box(Modifier.weight(1f).then(if (tab == 1) Modifier else Modifier.padding(horizontal = 16.dp))) {
-                when (tab) {
-                    0 -> RadioScreen()
-                    1 -> com.offlinemsg.ui.MessagesTab()
-                    2 -> com.offlinemsg.ui.PairingScreen { chat = it }
-                    else -> com.offlinemsg.ui.ThemeScreen()
-                }
-            }
+            com.offlinemsg.ui.Taskbar(tab, unreadTotal) { tab = it; chat = null }
         }
     }
 }

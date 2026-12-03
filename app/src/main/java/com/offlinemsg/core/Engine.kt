@@ -48,6 +48,8 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
     private val ephPriv = ConcurrentHashMap<String, ByteArray>()
     private val sessions = ConcurrentHashMap<String, AesGcmJce>()
     private val pending = ConcurrentHashMap<String, Pending>()
+    private val myPriv = ConcurrentHashMap<String, ByteArray>()   // kept so hello can be re-sent
+    private val peerEph = ConcurrentHashMap<String, ByteArray>()  // peer ephemeral key we already used
 
     private suspend fun guard(block: suspend () -> Unit) {
         try { block() } catch (c: CancellationException) { throw c } catch (t: Throwable) {
@@ -65,11 +67,19 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
                 is TransportEvent.Connected -> {
                     val priv = X25519.generatePrivateKey()
                     ephPriv[e.id] = priv
+                    myPriv[e.id] = priv
                     transport.send(e.id, hello(priv))
                     Bus.log("handshake: hello sent")
+                    scope.launch {   // lost/early hello? retry a few times until a session exists
+                        repeat(5) {
+                            delay(2000)
+                            if (sessions[e.id] != null || !myPriv.containsKey(e.id)) return@launch
+                            transport.send(e.id, hello(priv))
+                        }
+                    }
                 }
                 is TransportEvent.Disconnected -> {
-                    ephPriv.remove(e.id); sessions.remove(e.id)
+                    ephPriv.remove(e.id); sessions.remove(e.id); myPriv.remove(e.id); peerEph.remove(e.id)
                     codeByEp.remove(e.id)?.let { code ->
                         epByCode.remove(code, e.id)
                         if (!codeByEp.containsValue(code)) Bus.online.update { s -> s - code }
@@ -89,12 +99,12 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
         Packet.uuidBytes(nonce) + eph + "nearme-hello".toByteArray()
 
     /** HELLO payload: [32 identity pub][32 ephemeral pub][64 sig over nonce+eph][nick] */
-    private fun hello(priv: ByteArray): ByteArray {
+    private fun hello(priv: ByteArray, reply: Boolean = false): ByteArray {
         val nonce = UUID.randomUUID()
         val eph = X25519.publicFromPrivate(priv)
         val sig = id.sign(helloMsg(nonce, eph))
         val nick = Prefs.nick(appCtx).toByteArray()
-        return Packet(Packet.HELLO, nonce, ByteArray(12), id.publicKey + eph + sig + nick).encode()
+        return Packet(Packet.HELLO, nonce, ByteArray(12).also { if (reply) it[0] = 1 }, id.publicKey + eph + sig + nick).encode()
     }
 
     private fun cmp(x: ByteArray, y: ByteArray): Int {
@@ -141,6 +151,12 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
             }
             Packet.ACK_DELIVERED -> db.messages().setState(mid, State.DELIVERED)
             Packet.ACK_READ -> db.messages().setState(mid, State.READ)
+            Packet.REACTION -> if (plain.size >= 16) {
+                val bb = ByteBuffer.wrap(plain)
+                val msb = bb.long; val lsb = bb.long
+                val emoji = String(plain, 16, plain.size - 16)
+                db.messages().setTheir(UUID(msb, lsb).toString(), emoji.ifEmpty { null })
+            }
             Packet.TYPING -> {
                 Bus.typing.update { it + code }
                 scope.launch { delay(3500); Bus.typing.update { it - code } }
@@ -173,7 +189,14 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
         if (c.publicKeyBase64 != Base64.encodeToString(pub, Base64.NO_WRAP)) {
             Bus.log("KEY MISMATCH for ${c.nickname} - ignored"); return
         }
+        val known = peerEph[ep]
+        if (known != null && known.contentEquals(eph)) {
+            // duplicate hello: the peer probably missed ours - answer once (replies are flagged so no ping-pong)
+            if (p.target[0].toInt() == 0) myPriv[ep]?.let { transport.send(ep, hello(it, reply = true)) }
+            return
+        }
         val priv = ephPriv.remove(ep) ?: run { Bus.log("hello without local handshake state"); return }
+        peerEph[ep] = eph
         sessions[ep] = sessionFor(priv, eph)
         codeByEp[ep] = code; epByCode[code] = ep
         Bus.online.update { it + code }
@@ -181,6 +204,7 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
         flush(code, State.SENT)   // resend not-yet-delivered too; receiver dedupes by UUID
         flushAcks(code)
         sendStreak(code)
+        db.messages().reactedByMe(code).forEach { m -> m.myReaction?.let { sendReaction(code, m.messageId, it) } }
     }
 
     /** User (or auto-accept) approves a verified stranger: save contact, then finish the stored handshake. */
@@ -196,6 +220,14 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
     }
 
     private suspend fun notifyMsg(code: String, text: String) {
+        val sp = appCtx.getSharedPreferences("radio", Context.MODE_PRIVATE)
+        if (sp.getBoolean("vibrate", true)) {
+            runCatching {
+                val v = appCtx.getSystemService(android.os.VibratorManager::class.java).defaultVibrator
+                v.vibrate(android.os.VibrationEffect.createOneShot(45, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            }
+        }
+        if (!sp.getBoolean("notify", true)) return
         val nick = db.contacts().get(code)?.nickname ?: "Friend"
         val nm = appCtx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("msgs", "Messages", NotificationManager.IMPORTANCE_HIGH))
@@ -222,6 +254,13 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
             sendEnc(ep, t, UUID.fromString(a.targetMessageId), code, ByteArray(0))
             db.acks().delete(a.ackId)
         }
+    }
+
+    /** React to a message (empty emoji = remove). Synced to the friend; re-sent on reconnect. */
+    fun sendReaction(code: String, messageId: String, emoji: String) {
+        val ep = epByCode[code] ?: return
+        val body = Packet.uuidBytes(UUID.fromString(messageId)) + emoji.toByteArray()
+        sendEnc(ep, Packet.REACTION, UUID.randomUUID(), code, body)
     }
 
     private var lastTyping = 0L

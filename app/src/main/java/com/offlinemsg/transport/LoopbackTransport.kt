@@ -12,8 +12,9 @@ import kotlin.random.Random
 
 /**
  * Debug-only: lets two nearMe installs on the SAME phone (live <-> A) talk over 127.0.0.1 UDP.
- * Datagram = [type][4-byte sender instance id][body]. A changed instance id means the peer app
- * restarted, so we drop the old session and handshake again (fixes "connected but friends: 0").
+ * Datagram = ['N']['M'][version][type][4-byte sender instance id][body].
+ * - changed instance id  => peer app restarted => drop old session, handshake again
+ * - missing/old header   => the other app is an OLDER BUILD => warn (install the same update in both)
  * Keepalive every 2s; no traffic for 7s => disconnected.
  */
 class LoopbackTransport(
@@ -30,11 +31,20 @@ class LoopbackTransport(
     private val myInstance: ByteArray = ByteBuffer.allocate(4).putInt(Random.nextInt()).array()
     @Volatile private var connected = false
     @Volatile private var lastRx = 0L
+    @Volatile private var lastWarn = 0L
     @Volatile private var peerInstance = 0
 
     private fun raw(type: Byte, body: ByteArray = ByteArray(0)) {
-        val d = byteArrayOf(type) + myInstance + body
+        val d = byteArrayOf(MAGIC1, MAGIC2, VERSION, type) + myInstance + body
         runCatching { socket?.send(DatagramPacket(d, d.size, lo, peerPort)) }
+    }
+
+    private fun warnOldBuild() {
+        val now = System.currentTimeMillis()
+        if (now - lastWarn > 15_000) {
+            lastWarn = now
+            _events.tryEmit(TransportEvent.Info("other nearMe app is an OLDER/different build - install the same update in BOTH apps"))
+        }
     }
 
     private fun markConnected(announceFound: Boolean) {
@@ -56,9 +66,11 @@ class LoopbackTransport(
             while (isActive) {
                 val p = DatagramPacket(buf, buf.size)
                 try { s.receive(p) } catch (e: Exception) { break }
-                if (p.length < 5) continue
                 val data = p.data.copyOf(p.length)
-                val inst = ByteBuffer.wrap(data, 1, 4).int
+                if (data.size < HEADER || data[0] != MAGIC1 || data[1] != MAGIC2 || data[2] != VERSION) {
+                    warnOldBuild(); continue
+                }
+                val inst = ByteBuffer.wrap(data, 4, 4).int
                 lastRx = System.currentTimeMillis()
                 if (!connected) {
                     peerInstance = inst
@@ -69,9 +81,9 @@ class LoopbackTransport(
                     _events.tryEmit(TransportEvent.Disconnected(peerId))
                     markConnected(false)
                 }
-                when (data[0]) {
+                when (data[3]) {
                     HELLO -> raw(ACK)
-                    DATA -> _events.tryEmit(TransportEvent.Received(peerId, data.copyOfRange(5, data.size)))
+                    DATA -> _events.tryEmit(TransportEvent.Received(peerId, data.copyOfRange(HEADER, data.size)))
                 }
             }
         }
@@ -102,6 +114,10 @@ class LoopbackTransport(
 
     companion object {
         const val PEER_ID = "loopback-peer"
+        private const val MAGIC1: Byte = 0x4E
+        private const val MAGIC2: Byte = 0x4D
+        private const val VERSION: Byte = 1
+        private const val HEADER = 8
         private const val HELLO: Byte = 0
         private const val ACK: Byte = 1
         private const val DATA: Byte = 2
