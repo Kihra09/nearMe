@@ -58,9 +58,14 @@ private fun InboxScreen(onOpen: (ContactEntity) -> Unit) {
     val online by Bus.online.collectAsState()
     val typing by Bus.typing.collectAsState()
     val myCode = remember { Identity.get(ctx).body }
+    val scope = rememberCoroutineScope()
     val hm = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val day = remember { SimpleDateFormat("d MMM", Locale.getDefault()) }
     LaunchedEffect(Unit) { Repo.ensureSelf(ctx) }
+    val today = remember {
+        val t = ClockGuard.check(ctx).trustedWall
+        StreakMath.dayOf(t, StreakMath.tzOffset(t))
+    }
     val rows = contacts.sortedByDescending { c ->
         lastMsgs.firstOrNull { it.friendCode == c.friendCode }?.senderWallTime ?: 0L
     }
@@ -68,6 +73,9 @@ private fun InboxScreen(onOpen: (ContactEntity) -> Unit) {
     Column(Modifier.fillMaxSize().background(Nso.Bg)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Messages", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("✓ Read all", color = Nso.Pink, fontSize = 13.sp,
+                modifier = Modifier.clickable { scope.launch { rows.forEach { Repo.markRead(db, it.friendCode) } } }
+                    .padding(end = 14.dp))
             Text("● ${online.size} nearby", color = Nso.Sky, fontSize = 13.sp)
         }
         val active = rows.filter { it.friendCode in online }
@@ -111,7 +119,7 @@ private fun InboxScreen(onOpen: (ContactEntity) -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            (if (isSelf) "📌 " else "") + c.nickname,
+                            (if (isSelf) "📌 " else "") + c.nickname + (if (StreakMath.alive(c, today)) "  🔥${c.streakCount}" else ""),
                             color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
@@ -230,6 +238,19 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
             }
         }
 
+        if (text.isEmpty()) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("👋", "❤️", "😂", "👍", "🔥", "😭", "🥺", "✨").forEach { e ->
+                    Text(e, fontSize = 22.sp,
+                        modifier = Modifier.clip(CircleShape).background(Nso.Panel)
+                            .clickable { scope.launch { Repo.send(ctx, c.friendCode, e) } }
+                            .padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextField(
                 text, { text = it; if (it.isNotEmpty() && !isSelf) Bus.engine?.sendTyping(c.friendCode) },

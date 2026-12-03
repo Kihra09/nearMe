@@ -1,5 +1,9 @@
 name: build-apk
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore:
+      - 'logs/**'
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -68,6 +72,7 @@ jobs:
 
       - name: Publish logs as Release (always)
         if: always()
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: log-${{ github.run_number }}
@@ -76,6 +81,21 @@ jobs:
           files: |
             build-log.txt
             errors.txt
+
+      - name: Commit log into repo (logs/ folder)
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p logs
+          cp errors.txt logs/last-build-errors.txt || true
+          cp build-log.txt logs/last-build-log.txt || true
+          echo "build ${{ github.run_number }} status: ${{ job.status }}" > logs/last-build-status.txt
+          git config user.name "nearMe-ci"
+          git config user.email "ci@nearme.local"
+          git add logs
+          git commit -m "ci: build log ${{ github.run_number }} [skip ci]" || exit 0
+          git pull --rebase origin main || true
+          git push origin HEAD:main
 
       - name: Collect APKs
         run: |

@@ -97,6 +97,11 @@ private fun RadioScreen() {
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("log", Bus.lines.value.reversed().joinToString("\n")))
                 Bus.log("log copied to clipboard")
             }) { Text("Copy log") }
+            OutlinedButton(onClick = {
+                val i = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, Bus.lines.value.reversed().joinToString("\n"))
+                ctx.startActivity(Intent.createChooser(i, "Share log"))
+            }) { Text("Share log") }
         }
 
         LazyColumn(Modifier.weight(1f)) { items(lines) { Text(it, style = MaterialTheme.typography.bodySmall) } }
