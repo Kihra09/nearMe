@@ -1,29 +1,29 @@
 steps: signing=success java=success sdk=success gradle-setup=success build=success
 ----- errors -----
 ----- last 80 lines -----
+> Task :app:mergeLiveDebugShaders
 > Task :app:compileLiveDebugShaders NO-SOURCE
 > Task :app:generateLiveDebugAssets UP-TO-DATE
 > Task :app:mergeLiveDebugAssets
 > Task :app:compressLiveDebugAssets
-> Task :app:processLiveDebugManifestForPackage
-> Task :app:checkLiveDebugDuplicateClasses
 > Task :app:desugarLiveDebugFileDependencies
 > Task :app:mergeLiveDebugJniLibFolders
+> Task :app:checkLiveDebugDuplicateClasses
+> Task :app:mergeLiveDebugNativeLibs
+> Task :app:processLiveDebugResources
 > Task :app:mergeLibDexLiveDebug
 > Task :app:validateSigningLiveDebug
 > Task :app:writeLiveDebugAppMetadata
-> Task :app:mergeLiveDebugNativeLibs
 > Task :app:writeLiveDebugSigningConfigVersions
 > Task :app:preADebugBuild UP-TO-DATE
-> Task :app:mergeADebugNativeDebugMetadata NO-SOURCE
-> Task :app:generateADebugBuildConfig
-> Task :app:processLiveDebugResources
 
 > Task :app:stripLiveDebugDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
-> Task :app:checkADebugAarMetadata
+> Task :app:mergeADebugNativeDebugMetadata NO-SOURCE
+> Task :app:generateADebugBuildConfig
 > Task :app:generateADebugResValues
+> Task :app:checkADebugAarMetadata
 > Task :app:mapADebugSourceSetPaths
 > Task :app:generateADebugResources
 > Task :app:packageADebugResources
@@ -45,9 +45,9 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:checkADebugDuplicateClasses
 > Task :app:mergeExtDexLiveDebug
 > Task :app:mergeLibDexADebug
+> Task :app:mergeADebugJniLibFolders
 > Task :app:kspLiveDebugKotlin
 > Task :app:kspADebugKotlin
-> Task :app:mergeADebugJniLibFolders
 > Task :app:mergeADebugNativeLibs
 
 > Task :app:stripADebugDebugSymbols
@@ -57,14 +57,14 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:writeADebugAppMetadata
 > Task :app:writeADebugSigningConfigVersions
 > Task :app:mergeExtDexADebug
-> Task :app:compileADebugKotlin
 > Task :app:compileLiveDebugKotlin
-> Task :app:compileADebugJavaWithJavac
+> Task :app:compileADebugKotlin
 > Task :app:compileLiveDebugJavaWithJavac
 > Task :app:dexBuilderLiveDebug
 > Task :app:mergeLiveDebugGlobalSynthetics
 > Task :app:processLiveDebugJavaRes
 > Task :app:mergeProjectDexLiveDebug
+> Task :app:compileADebugJavaWithJavac
 > Task :app:mergeLiveDebugJavaResource
 > Task :app:dexBuilderADebug
 > Task :app:mergeADebugGlobalSynthetics
@@ -77,7 +77,7 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:packageADebug
 > Task :app:createADebugApkListingFileRedirect
 > Task :app:assembleADebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1796262257112.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1796281752511.json
 
-BUILD SUCCESSFUL in 1m 6s
+BUILD SUCCESSFUL in 50s
 76 actionable tasks: 76 executed
