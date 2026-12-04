@@ -106,26 +106,6 @@ fun PairingScreen(onOpen: (ContactEntity) -> Unit) {
             }
         }
 
-        Text("Contacts (${contacts.size}) – tap to chat, ✕ to remove", style = MaterialTheme.typography.labelMedium)
-        contacts.sortedBy { if (it.friendCode == id.body) 0 else 1 }.forEach { c ->
-            val isSelf = c.friendCode == id.body
-            val n = unread.firstOrNull { it.friendCode == c.friendCode }?.n ?: 0
-            val preview = lastMsgs.firstOrNull { it.friendCode == c.friendCode }
-                ?.let { m -> (if (m.isOutgoing) "You: " else "") + m.bodyText.take(40) }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { onOpen(c) }.padding(vertical = 6.dp)) {
-                    Text(
-                        "${if (isSelf) "📌 " else if (c.friendCode in online) "● " else "○ "}${c.nickname}${if (n > 0) "  ✉$n" else ""}" +
-                            (if (isSelf) "" else "  ${FriendCode.format(c.friendCode)}"),
-                        fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
-                    )
-                    if (preview != null) Text(preview, style = MaterialTheme.typography.labelSmall)
-                }
-                if (!isSelf) {
-                    TextButton({ scope.launch { db.messages().deleteFor(c.friendCode); dao.delete(c.friendCode) } }) { Text("✕") }
-                }
-            }
-        }
         Spacer(Modifier.height(16.dp))
     }
 }

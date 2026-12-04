@@ -8,11 +8,16 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import com.offlinemsg.core.Engine
+import com.offlinemsg.crypto.FriendCode
+import com.offlinemsg.crypto.Identity
+import com.offlinemsg.data.AppDb
 import com.offlinemsg.transport.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
+/** Always-on internet link (starts with the app). Radio is optional and started from the Radio tab. */
 class MessengerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var transport: Transport? = null
@@ -31,33 +36,34 @@ class MessengerService : Service() {
             }
         }
         startFg()
+        // already running and nobody asked for a restart: keep the live links
+        if (transport != null && intent?.getBooleanExtra(EXTRA_RESTART, false) != true) return START_STICKY
         try {
             collectJob?.cancel()
             transport?.stop()
             val sp = getSharedPreferences("radio", MODE_PRIVATE)
+            val radioOn = sp.getBoolean("radioOn", false)
             val extras = mutableListOf<Transport>()
             if (BuildConfig.DEBUG) extras += LoopbackTransport(BuildConfig.LISTEN_PORT, BuildConfig.PEER_PORT, scope)
             if (sp.getBoolean("internet", true)) {
                 extras += InternetTransport(
                     sp.getString("relay", InternetTransport.DEFAULT_RELAY) ?: InternetTransport.DEFAULT_RELAY,
-                    com.offlinemsg.crypto.Identity.get(applicationContext).body,
-                    com.offlinemsg.data.AppDb.get(applicationContext).contacts().all().map { l -> l.map { it.friendCode } },
+                    Identity.get(applicationContext).body,
+                    AppDb.get(applicationContext).contacts().all().map { l -> l.map { it.friendCode } },
                     scope,
                 )
             }
             Bus.internet = extras.filterIsInstance<InternetTransport>().firstOrNull()
-            val t: Transport = if (extras.isEmpty()) NearbyTransport(this) else CompositeTransport(NearbyTransport(this), extras)
+            val radio: Transport? = if (radioOn) NearbyTransport(this) else null
+            val t = CompositeTransport(radio, extras)
             transport = t
-            val eng = com.offlinemsg.core.Engine(applicationContext, scope, t)
+            val eng = Engine(applicationContext, scope, t)
             Bus.engine = eng
             collectJob = scope.launch { t.events.collect { onEvent(it); eng.onEvent(it) } }
             val name = "${Build.MODEL}-${(1000..9999).random()}"
             t.start(name)
             Bus.running.value = true
-            Bus.log("started as $name (nearby${if (BuildConfig.DEBUG) " + loopback" else ""}${if (sp.getBoolean("internet", true)) " + internet" else ""})")
-            scope.launch(Dispatchers.IO) {
-                com.offlinemsg.core.SelfTest.run(applicationContext).filter { it.contains("FAIL") }.forEach { Bus.log(it) }
-            }
+            Bus.log("started $name: internet ${if (Bus.internet != null) "on" else "off"}, radio ${if (radioOn) "on" else "off"}")
         } catch (e: Throwable) {
             Bus.log("START FAILED: ${e.javaClass.simpleName}: ${e.message}")
             shutdown()
@@ -85,13 +91,13 @@ class MessengerService : Service() {
         val n = NotificationCompat.Builder(this, CH)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle("nearMe is on")
-            .setContentText("Looking for nearby friends")
+            .setContentText("Connected for messages")
             .setOngoing(true).build()
-        ServiceCompat.startForeground(this, 1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        ServiceCompat.startForeground(this, 1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }
 
     private fun shutdown() {
-        collectJob?.cancel(); transport?.stop(); transport = null; Bus.engine = null
+        collectJob?.cancel(); transport?.stop(); transport = null; Bus.engine = null; Bus.internet = null
         Bus.online.value = emptySet(); Bus.requests.value = emptyMap()
         Bus.running.value = false; Bus.peers.value = emptySet(); Bus.log("stopped")
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
@@ -103,7 +109,7 @@ class MessengerService : Service() {
         private const val CH = "msgr"
         const val ACTION_STOP = "com.offlinemsg.STOP"
         const val ACTION_PING = "com.offlinemsg.PING"
-        const val EXTRA_LOOPBACK = "loopback"
+        const val EXTRA_RESTART = "restart"
 
         fun intent(ctx: Context, action: String? = null) =
             Intent(ctx, MessengerService::class.java).setAction(action)

@@ -36,6 +36,20 @@ import com.offlinemsg.data.Repo
 import com.offlinemsg.streak.ClockGuard
 import com.offlinemsg.streak.StreakMath
 import kotlinx.coroutines.launch
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -110,7 +124,7 @@ private fun InboxScreen(onOpen: (ContactEntity) -> Unit) {
                 val isTyping = c.friendCode in typing
                 val preview = when {
                     isTyping -> "typing..."
-                    last != null -> (if (last.isOutgoing) "You: " else "") + last.bodyText
+                    last != null -> (if (last.isOutgoing) "You: " else "") + previewOf(last.bodyText)
                     isSelf -> "Notes to yourself"
                     else -> "Say hi!"
                 }
@@ -177,6 +191,15 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
     var picking by remember { mutableStateOf<MessageEntity?>(null) }
     val sp = remember { ctx.getSharedPreferences("radio", android.content.Context.MODE_PRIVATE) }
     var muted by remember(c.friendCode) { mutableStateOf(sp.getBoolean("mute_${c.friendCode}", false)) }
+    var armedRemove by remember { mutableStateOf(false) }
+    var showStickers by remember { mutableStateOf(false) }
+    val photoPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            val b64 = withContext(Dispatchers.IO) { encodePhoto(ctx, uri) }
+            if (b64 != null) Repo.send(ctx, c.friendCode, "img:$b64")
+            else Bus.log("photo too large or unreadable")
+        }
+    }
     val today = remember(msgs.size) {
         val t = ClockGuard.check(ctx).trustedWall
         StreakMath.dayOf(t, StreakMath.tzOffset(t))
@@ -206,6 +229,8 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
         onDispose { Bus.openChat.value = null }
     }
     LaunchedEffect(msgs.size, fg) { if (fg) Repo.markRead(db, c.friendCode) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(msgs.size) { if (msgs.isNotEmpty()) listState.animateScrollToItem(0) }
 
     val status = when {
         c.friendCode == Repo.BOT_CODE -> "Demo friend - replies automatically"
@@ -225,6 +250,13 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
                 NsoButton(if (muted) "Unmute" else "Mute") {
                     muted = !muted; sp.edit().putBoolean("mute_${c.friendCode}", muted).apply()
                 }
+                Spacer(Modifier.width(4.dp))
+                NsoButton(if (armedRemove) "Sure?" else "Remove") {
+                    if (armedRemove) {
+                        scope.launch { db.messages().deleteFor(c.friendCode); db.contacts().delete(c.friendCode) }
+                        onBack()
+                    } else armedRemove = true
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(status, color = Nso.Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f))
@@ -234,7 +266,7 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
             }
 
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(), reverseLayout = true,
+                Modifier.weight(1f).fillMaxWidth(), state = listState, reverseLayout = true,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             ) {
                 itemsIndexed(msgs.asReversed(), key = { _, m -> m.messageId }) { i, m ->
@@ -263,13 +295,13 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
                                     val label = when (m.deliveryState) { 0 -> "Sending..."; 1 -> "Sent"; 2 -> "Delivered"; else -> "Read" }
                                     Text(label, color = Nso.Ink.copy(alpha = 0.75f), fontSize = 11.sp, modifier = Modifier.padding(end = 6.dp))
                                 }
-                                Text(m.bodyText, color = Nso.BubbleOutInk, fontSize = 15.sp, modifier = bubbleMod)
+                                MsgBody(m.bodyText, Nso.BubbleOutInk, bubbleMod)
                             }
                         } else {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                                 if (!sameAsNext) Avatar(contact.nickname, 28.dp) else Spacer(Modifier.width(28.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(m.bodyText, color = Nso.Ink, fontSize = 15.sp, modifier = bubbleMod)
+                                MsgBody(m.bodyText, Nso.Ink, bubbleMod)
                             }
                         }
                         val rx = listOfNotNull(m.theirReaction, m.myReaction).joinToString(" ")
@@ -288,6 +320,19 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
                 }
             }
 
+            if (showStickers) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    STICKERS.forEach { st ->
+                        Text(st, fontSize = 30.sp,
+                            modifier = Modifier.background(Nso.Header).border(2.dp, Nso.Border)
+                                .clickable { showStickers = false; scope.launch { Repo.send(ctx, c.friendCode, "sticker:$st") } }
+                                .padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                }
+            }
             picking?.let { pm ->
                 Row(
                     Modifier.fillMaxWidth().background(Nso.Header).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -317,6 +362,10 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth().background(Nso.Header).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                NsoButton("IMG") { photoPick.launch("image/*") }
+                Spacer(Modifier.width(4.dp))
+                NsoButton("Stk") { showStickers = !showStickers }
+                Spacer(Modifier.width(4.dp))
                 TextField(
                     text, { text = it; if (it.isNotEmpty() && !isSelf) Bus.engine?.sendTyping(c.friendCode) },
                     Modifier.weight(1f).border(2.dp, Nso.Border),
@@ -340,5 +389,51 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
                 ) { Text("SEND", color = Nso.BubbleOutInk, fontSize = 13.sp) }
             }
         }
+    }
+}
+
+
+val STICKERS = listOf("\uD83D\uDC31", "\uD83D\uDC36", "\uD83E\uDD7A", "\uD83D\uDC96", "\uD83C\uDF38",
+    "\uD83C\uDF80", "\uD83D\uDC7E", "\uD83C\uDF53", "\uD83C\uDFAE", "\uD83C\uDF1F", "\uD83E\uDDF8", "\uD83C\uDF69")
+
+fun previewOf(t: String) = when {
+    t.startsWith("img:") -> "[Photo]"
+    t.startsWith("sticker:") -> t.removePrefix("sticker:")
+    else -> t
+}
+
+/** Shrinks a photo until it fits in one small message (under ~20 KB). Returns base64 JPEG or null. */
+fun encodePhoto(ctx: Context, uri: Uri): String? {
+    val raw = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
+    val steps = listOf(320 to 60, 280 to 50, 240 to 45, 200 to 40, 160 to 35)
+    for ((side, q) in steps) {
+        val scale = minOf(1f, side / maxOf(raw.width, raw.height).toFloat())
+        val w = (raw.width * scale).toInt().coerceAtLeast(1)
+        val h = (raw.height * scale).toInt().coerceAtLeast(1)
+        val bmp = Bitmap.createScaledBitmap(raw, w, h, true)
+        val os = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, q, os)
+        if (os.size() <= 20_000) return Base64.encodeToString(os.toByteArray(), Base64.NO_WRAP)
+    }
+    return null
+}
+
+/** Text bubble, photo, or big sticker. */
+@Composable
+private fun MsgBody(text: String, ink: Color, bubble: Modifier) {
+    when {
+        text.startsWith("sticker:") -> Text(text.removePrefix("sticker:"), fontSize = 48.sp)
+        text.startsWith("img:") -> {
+            val bmp = remember(text) {
+                runCatching {
+                    val bytes = Base64.decode(text.removePrefix("img:"), Base64.NO_WRAP)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }.getOrNull()
+            }
+            if (bmp != null) Image(bmp, "photo",
+                Modifier.widthIn(max = 220.dp).clip(RoundedCornerShape(10.dp)).border(2.dp, Nso.Border, RoundedCornerShape(10.dp)))
+            else Text("[photo unavailable]", color = ink, fontSize = 13.sp)
+        }
+        else -> Text(text, color = ink, fontSize = 15.sp, modifier = bubble)
     }
 }

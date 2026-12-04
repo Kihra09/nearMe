@@ -236,7 +236,7 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(appCtx, "msgs")
             .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle(nick).setContentText(text).setContentIntent(pi).setAutoCancel(true).build()
+            .setContentTitle(nick).setContentText(if (text.startsWith("img:")) "Photo" else if (text.startsWith("sticker:")) "Sticker" else text).setContentIntent(pi).setAutoCancel(true).build()
         nm.notify(code.hashCode(), n)
     }
 

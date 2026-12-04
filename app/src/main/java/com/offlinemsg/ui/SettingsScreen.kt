@@ -79,6 +79,19 @@ fun SettingsScreen() {
         Text("Messages stay end-to-end encrypted and signed; the relay only sees scrambled bytes and a routing tag. It is a free public server with no uptime promise. Stop and Start the radio after changing.",
             style = MaterialTheme.typography.bodySmall)
 
+        var headOn by remember { mutableStateOf(sp.getBoolean("chathead", false)) }
+        SettingSwitch("Chat head bubble (needs 'display over other apps')", headOn) {
+            headOn = it; sp.edit().putBoolean("chathead", it).apply()
+            if (it) {
+                if (android.provider.Settings.canDrawOverlays(ctx)) com.offlinemsg.ChatHeadService.start(ctx)
+                else {
+                    headOn = false; sp.edit().putBoolean("chathead", false).apply()
+                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:${ctx.packageName}")))
+                }
+            } else com.offlinemsg.ChatHeadService.stop(ctx)
+        }
+
         Text("Data", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ ThemeStore.update(ctx) { ThemeSettings() }; msg = "Theme reset" }) { Text("Reset theme") }

@@ -25,7 +25,7 @@ private fun TaskBtn(label: String, pressed: Boolean, onClick: () -> Unit) {
     ) { Text(label, color = Nso.Ink, fontSize = 13.sp) }
 }
 
-/** Visible tabs: 0 Radio, 1 Chats, 2 Friends, 3 Theme, 4 Settings. */
+/** Tabs: 0 Chats, 1 Add friends, 2 Radio, 3 Theme, 4 Settings. */
 @Composable
 fun Taskbar(tab: Int, unread: Int, onTab: (Int) -> Unit) {
     var clock by remember { mutableStateOf("") }
@@ -39,9 +39,9 @@ fun Taskbar(tab: Int, unread: Int, onTab: (Int) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                TaskBtn("Radio", tab == 0) { onTab(0) }
-                TaskBtn(if (unread > 0) "Chats +$unread" else "Chats", tab == 1) { onTab(1) }
-                TaskBtn("Friends", tab == 2) { onTab(2) }
+                TaskBtn(if (unread > 0) "Chats +$unread" else "Chats", tab == 0) { onTab(0) }
+                TaskBtn("Add friends", tab == 1) { onTab(1) }
+                TaskBtn("Radio", tab == 2) { onTab(2) }
                 TaskBtn("Theme", tab == 3) { onTab(3) }
                 TaskBtn("Settings", tab == 4) { onTab(4) }
             }
