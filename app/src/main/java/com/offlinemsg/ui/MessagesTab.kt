@@ -46,6 +46,13 @@ import kotlin.math.abs
 @Composable
 fun MessagesTab() {
     var open by remember { mutableStateOf<ContactEntity?>(null) }
+    val pctx = LocalContext.current
+    val pending by Bus.pendingOpen.collectAsState()
+    LaunchedEffect(pending) {
+        val code = pending ?: return@LaunchedEffect
+        Bus.pendingOpen.value = null
+        AppDb.get(pctx).contacts().get(code)?.let { open = it }
+    }
     BackHandler(enabled = open != null) { open = null }
     val c = open
     if (c == null) InboxScreen { open = it } else TtChatScreen(c) { open = null }
@@ -168,6 +175,8 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
     val dayFmt = remember { SimpleDateFormat("EEE d MMM", Locale.getDefault()) }
     var text by remember { mutableStateOf("") }
     var picking by remember { mutableStateOf<MessageEntity?>(null) }
+    val sp = remember { ctx.getSharedPreferences("radio", android.content.Context.MODE_PRIVATE) }
+    var muted by remember(c.friendCode) { mutableStateOf(sp.getBoolean("mute_${c.friendCode}", false)) }
     val today = remember(msgs.size) {
         val t = ClockGuard.check(ctx).trustedWall
         StreakMath.dayOf(t, StreakMath.tzOffset(t))
@@ -212,6 +221,10 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
         NsoWindow(contact.nickname, Modifier.weight(1f).fillMaxWidth(), body = Nso.ChatPink, fillHeight = true) {
             Row(Modifier.fillMaxWidth().background(Nso.Header).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 NsoButton("< Back", onClick = onBack)
+                Spacer(Modifier.width(4.dp))
+                NsoButton(if (muted) "Unmute" else "Mute") {
+                    muted = !muted; sp.edit().putBoolean("mute_${c.friendCode}", muted).apply()
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(status, color = Nso.Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f))
@@ -286,6 +299,7 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
                             modifier = Modifier.background(Nso.WinBody).border(2.dp, Nso.Border)
                                 .clickable { react(pm, e); picking = null }.padding(horizontal = 8.dp, vertical = 3.dp))
                     }
+                    NsoButton("Del") { val gone = pm; picking = null; scope.launch { db.messages().deleteOne(gone.messageId) } }
                     NsoButton("X") { picking = null }
                 }
             }

@@ -3,9 +3,9 @@ package com.offlinemsg.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,35 +25,27 @@ private fun TaskBtn(label: String, pressed: Boolean, onClick: () -> Unit) {
     ) { Text(label, color = Nso.Ink, fontSize = 13.sp) }
 }
 
-/** POLLYGRID-style taskbar: START menu, open "windows", clock. tabs: 0 Radio, 1 Chats, 2 Friends, 3 Theme, 4 Settings */
+/** Visible tabs: 0 Radio, 1 Chats, 2 Friends, 3 Theme, 4 Settings. */
 @Composable
 fun Taskbar(tab: Int, unread: Int, onTab: (Int) -> Unit) {
-    var menu by remember { mutableStateOf(false) }
     var clock by remember { mutableStateOf("") }
     val fmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     LaunchedEffect(Unit) { while (true) { clock = fmt.format(Date()); delay(20_000) } }
-    val names = listOf("Radio", "Chats", "Friends", "Theme", "Settings")
-
     Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(4.dp).background(Nso.Shadow))
         Box(Modifier.fillMaxWidth().height(2.dp).background(Nso.Border))
         Row(
-            Modifier.fillMaxWidth().background(Nso.Container).padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().background(Nso.Container).padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box {
-                TaskBtn("* START", menu) { menu = true }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    listOf(0, 3, 4).forEach { i ->
-                        DropdownMenuItem(text = { Text(names[i]) }, onClick = { onTab(i); menu = false })
-                    }
-                }
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                TaskBtn("Radio", tab == 0) { onTab(0) }
+                TaskBtn(if (unread > 0) "Chats +$unread" else "Chats", tab == 1) { onTab(1) }
+                TaskBtn("Friends", tab == 2) { onTab(2) }
+                TaskBtn("Theme", tab == 3) { onTab(3) }
+                TaskBtn("Settings", tab == 4) { onTab(4) }
             }
-            TaskBtn(if (unread > 0) "Chats +$unread" else "Chats", tab == 1) { onTab(1) }
-            TaskBtn("Friends", tab == 2) { onTab(2) }
-            if (tab == 0 || tab == 3 || tab == 4) TaskBtn(names[tab], true) { }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.background(Nso.Header).border(2.dp, Nso.Border).padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Box(Modifier.padding(start = 4.dp).background(Nso.Header).border(2.dp, Nso.Border).padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Text(clock, color = Nso.Ink, fontSize = 12.sp)
             }
         }

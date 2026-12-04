@@ -228,7 +228,7 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
                 v.vibrate(android.os.VibrationEffect.createOneShot(45, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
             }
         }
-        if (!sp.getBoolean("notify", true)) return
+        if (!sp.getBoolean("notify", true) || sp.getBoolean("mute_$code", false)) return
         val nick = db.contacts().get(code)?.nickname ?: "Friend"
         val nm = appCtx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("msgs", "Messages", NotificationManager.IMPORTANCE_HIGH))

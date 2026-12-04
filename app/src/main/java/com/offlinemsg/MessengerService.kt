@@ -45,6 +45,7 @@ class MessengerService : Service() {
                     scope,
                 )
             }
+            Bus.internet = extras.filterIsInstance<InternetTransport>().firstOrNull()
             val t: Transport = if (extras.isEmpty()) NearbyTransport(this) else CompositeTransport(NearbyTransport(this), extras)
             transport = t
             val eng = com.offlinemsg.core.Engine(applicationContext, scope, t)

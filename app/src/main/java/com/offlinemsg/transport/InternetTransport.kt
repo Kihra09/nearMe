@@ -92,6 +92,11 @@ class InternetTransport(
 
             override fun messageArrived(topic: String?, message: MqttMessage?) {
                 val d = message?.payload ?: return
+                if (d.size >= 12 && d.copyOfRange(0, 12).contentEquals(myTag)) {
+                    // our own self-test echo: the relay round-trip works
+                    if (String(d, 12, d.size - 12) == "PING") _events.tryEmit(TransportEvent.Info("internet self-test OK: relay round-trip works"))
+                    return
+                }
                 if (d.size < 12 + Packet.HEADER) return
                 val sender = d.copyOfRange(0, 12)
                 val ep = "mqtt:${hex(sender)}"
@@ -127,6 +132,18 @@ class InternetTransport(
         try { client?.disconnect() } catch (e: Exception) { }
         try { client?.close() } catch (e: Exception) { }
         client = null
+    }
+
+    /** Publishes a PING to our own topic; the echo logs "internet self-test OK". */
+    fun selfTest() {
+        val c = client
+        if (c == null || !up) { _events.tryEmit(TransportEvent.Info("internet self-test: not connected to relay")); return }
+        try {
+            c.publish(topic(myTag), myTag + "PING".toByteArray(), 1, false)
+            _events.tryEmit(TransportEvent.Info("internet self-test: PING sent"))
+        } catch (e: Exception) {
+            _events.tryEmit(TransportEvent.Info("internet self-test failed: ${e.message}"))
+        }
     }
 
     override fun send(id: String, bytes: ByteArray, tag: String?) {

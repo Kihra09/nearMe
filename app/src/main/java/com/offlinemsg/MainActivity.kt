@@ -95,6 +95,7 @@ private fun RadioScreen() {
                     com.offlinemsg.core.SelfTest.run(ctx).forEach { Bus.log(it) }
                 }
             }) { Text("Self-test") }
+            OutlinedButton(onClick = { Bus.internet?.selfTest() ?: Bus.log("internet: relay is off or radio not started") }) { Text("Test internet") }
             OutlinedButton(onClick = {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("log", Bus.lines.value.reversed().joinToString("\n")))
@@ -117,28 +118,19 @@ private fun Root() {
     val rctx = LocalContext.current
     val unreadRows by remember { com.offlinemsg.data.AppDb.get(rctx).messages().unreadCounts() }.collectAsState(emptyList())
     val unreadTotal = unreadRows.sumOf { it.n }
-    var chat by remember { mutableStateOf<com.offlinemsg.data.ContactEntity?>(null) }
-    androidx.activity.compose.BackHandler(enabled = chat != null) { chat = null }
     Box(Modifier.fillMaxSize()) {
         com.offlinemsg.ui.PatternBackground(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                val c = chat
-                if (c != null) {
-                    com.offlinemsg.ui.ChatScreen(c) { chat = null }
-                } else {
-                    Box(Modifier.fillMaxSize().then(if (tab == 1) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 6.dp))) {
-                        when (tab) {
-                            0 -> RadioScreen()
-                            1 -> com.offlinemsg.ui.MessagesTab()
-                            2 -> com.offlinemsg.ui.PairingScreen { chat = it }
-                            3 -> com.offlinemsg.ui.ThemeScreen()
-                            else -> com.offlinemsg.ui.SettingsScreen()
-                        }
-                    }
+            Box(Modifier.weight(1f).fillMaxWidth().then(if (tab == 1) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 6.dp))) {
+                when (tab) {
+                    0 -> RadioScreen()
+                    1 -> com.offlinemsg.ui.MessagesTab()
+                    2 -> com.offlinemsg.ui.PairingScreen { Bus.pendingOpen.value = it.friendCode; tab = 1 }
+                    3 -> com.offlinemsg.ui.ThemeScreen()
+                    else -> com.offlinemsg.ui.SettingsScreen()
                 }
             }
-            com.offlinemsg.ui.Taskbar(tab, unreadTotal) { tab = it; chat = null }
+            com.offlinemsg.ui.Taskbar(tab, unreadTotal) { tab = it }
         }
     }
 }

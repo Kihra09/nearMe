@@ -1,6 +1,7 @@
 package com.offlinemsg
 
 import com.offlinemsg.core.Engine
+import com.offlinemsg.transport.InternetTransport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -12,6 +13,8 @@ object Bus {
     val online = MutableStateFlow<Set<String>>(emptySet())           // verified friend codes in range
     val requests = MutableStateFlow<Map<String, String>>(emptyMap()) // friend code -> nickname (unpaired, verified)
     val openChat = MutableStateFlow<String?>(null)
+    val pendingOpen = MutableStateFlow<String?>(null)   // friend code to open in the Chats tab
+    @Volatile var internet: InternetTransport? = null
     val typing = MutableStateFlow<Set<String>>(emptySet())           // friend codes currently typing to us
     val foreground = MutableStateFlow(false)
     @Volatile var engine: Engine? = null
