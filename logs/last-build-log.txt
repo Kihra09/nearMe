@@ -1,5 +1,5 @@
-nearMe build 16  Fri Dec  4 09:41:59 UTC 2026
-commit d11de336a414b4292cba0b79b21fdc470ddb05db
+nearMe build 17  Fri Dec  4 11:02:06 UTC 2026
+commit bbcf666819fcd84cf71696e086e434c8c556c064
 signing key ok
 ANDROID_HOME=/usr/local/lib/android/sdk sdkmanager=/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
 Loading package information...                                                  Loading local repository...                                                     [                                       ] 3% Loading local repository...        [                                       ] 3% Fetch remote repository...         [=                                      ] 3% Fetch remote repository...         [=                                      ] 4% Fetch remote repository...         [=                                      ] 5% Fetch remote repository...         [==                                     ] 5% Fetch remote repository...         [==                                     ] 6% Fetch remote repository...         [==                                     ] 7% Fetch remote repository...         [==                                     ] 7% Computing updates...               [===                                    ] 8% Computing updates...               [===                                    ] 10% Computing updates...              [=======================================] 100% Computing updates...             
@@ -16,10 +16,10 @@ Daemon will be stopped at the end of the build
 > Task :app:mapLiveDebugSourceSetPaths
 > Task :app:generateLiveDebugResources
 > Task :app:packageLiveDebugResources
-> Task :app:mergeLiveDebugResources
 > Task :app:createLiveDebugCompatibleScreenManifests
 > Task :app:extractDeepLinksLiveDebug
 > Task :app:parseLiveDebugLocalResources
+> Task :app:mergeLiveDebugResources
 > Task :app:processLiveDebugMainManifest
 > Task :app:processLiveDebugManifest
 > Task :app:processLiveDebugManifestForPackage
@@ -32,8 +32,8 @@ Daemon will be stopped at the end of the build
 > Task :app:desugarLiveDebugFileDependencies
 > Task :app:mergeLiveDebugJniLibFolders
 > Task :app:checkLiveDebugDuplicateClasses
-> Task :app:mergeLiveDebugNativeLibs
 > Task :app:processLiveDebugResources
+> Task :app:mergeLiveDebugNativeLibs
 > Task :app:mergeLibDexLiveDebug
 > Task :app:validateSigningLiveDebug
 > Task :app:writeLiveDebugAppMetadata
@@ -45,19 +45,19 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:preADebugBuild UP-TO-DATE
 > Task :app:mergeADebugNativeDebugMetadata NO-SOURCE
 > Task :app:generateADebugBuildConfig
-> Task :app:generateADebugResValues
 > Task :app:checkADebugAarMetadata
+> Task :app:generateADebugResValues
 > Task :app:mapADebugSourceSetPaths
 > Task :app:generateADebugResources
 > Task :app:packageADebugResources
 > Task :app:parseADebugLocalResources
 > Task :app:createADebugCompatibleScreenManifests
 > Task :app:extractDeepLinksADebug
+> Task :app:mergeADebugResources
 > Task :app:processADebugMainManifest
 > Task :app:processADebugManifest
 > Task :app:processADebugManifestForPackage
 > Task :app:javaPreCompileADebug
-> Task :app:mergeADebugResources
 > Task :app:mergeADebugShaders
 > Task :app:compileADebugShaders NO-SOURCE
 > Task :app:generateADebugAssets UP-TO-DATE
@@ -66,12 +66,13 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:desugarADebugFileDependencies
 > Task :app:processADebugResources
 > Task :app:checkADebugDuplicateClasses
-> Task :app:mergeExtDexLiveDebug
 > Task :app:kspADebugKotlin
-> Task :app:mergeLibDexADebug
 > Task :app:kspLiveDebugKotlin
+> Task :app:mergeExtDexLiveDebug
+> Task :app:mergeLibDexADebug
 > Task :app:mergeADebugJniLibFolders
 > Task :app:mergeADebugNativeLibs
+> Task :app:mergeExtDexADebug
 
 > Task :app:stripADebugDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
@@ -79,15 +80,14 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:validateSigningADebug
 > Task :app:writeADebugAppMetadata
 > Task :app:writeADebugSigningConfigVersions
-> Task :app:mergeExtDexADebug
 > Task :app:compileLiveDebugKotlin
 > Task :app:compileADebugKotlin
+> Task :app:compileADebugJavaWithJavac
 > Task :app:compileLiveDebugJavaWithJavac
 > Task :app:dexBuilderLiveDebug
 > Task :app:mergeLiveDebugGlobalSynthetics
 > Task :app:processLiveDebugJavaRes
 > Task :app:mergeProjectDexLiveDebug
-> Task :app:compileADebugJavaWithJavac
 > Task :app:mergeLiveDebugJavaResource
 > Task :app:dexBuilderADebug
 > Task :app:mergeADebugGlobalSynthetics
@@ -100,7 +100,7 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:packageADebug
 > Task :app:createADebugApkListingFileRedirect
 > Task :app:assembleADebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1796377356108.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1796382155117.json
 
-BUILD SUCCESSFUL in 1m
+BUILD SUCCESSFUL in 1m 40s
 76 actionable tasks: 76 executed
