@@ -238,7 +238,7 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
         c.friendCode in typing -> "typing..."
         c.friendCode in online -> "Active now - encrypted"
         peers.isNotEmpty() -> "Device nearby - verifying..."
-        else -> "Out of range - ${lines.firstOrNull().orEmpty().take(40)}"
+        else -> "Friend offline - messages send when they're back"
     }
     val lastOut = msgs.indexOfLast { it.isOutgoing }
 

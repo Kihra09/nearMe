@@ -10,6 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -17,12 +19,19 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Taskbar window tabs (like the POLLYGRID taskbar): colour square + label, active tab is pressed-in. */
 @Composable
-private fun TaskBtn(label: String, pressed: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.padding(end = 6.dp).background(if (pressed) Nso.WinBody else Nso.Header)
-            .border(2.dp, Nso.Border).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
-    ) { Text(label, color = Nso.Ink, fontSize = 13.sp) }
+private fun WinTab(label: String, color: Color, active: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.padding(end = 6.dp).background(if (active) Nso.WinBody else Nso.Header)
+            .border(2.dp, Nso.Border).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).background(color).border(1.dp, Nso.Border))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = Nso.Ink, fontSize = 13.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+    }
 }
 
 /** Tabs: 0 Chats, 1 Add friends, 2 Radio, 3 Theme, 4 Settings. */
@@ -39,11 +48,11 @@ fun Taskbar(tab: Int, unread: Int, onTab: (Int) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                TaskBtn(if (unread > 0) "Chats +$unread" else "Chats", tab == 0) { onTab(0) }
-                TaskBtn("Add friends", tab == 1) { onTab(1) }
-                TaskBtn("Radio", tab == 2) { onTab(2) }
-                TaskBtn("Theme", tab == 3) { onTab(3) }
-                TaskBtn("Settings", tab == 4) { onTab(4) }
+                WinTab(if (unread > 0) "Chats +$unread" else "Chats", Nso.Pink, tab == 0) { onTab(0) }
+                WinTab("Add friends", Nso.Sky, tab == 1) { onTab(1) }
+                WinTab("Radio", Nso.Yellow, tab == 2) { onTab(2) }
+                WinTab("Theme", Nso.Purple, tab == 3) { onTab(3) }
+                WinTab("Settings", Nso.HotPink, tab == 4) { onTab(4) }
             }
             Box(Modifier.padding(start = 4.dp).background(Nso.Header).border(2.dp, Nso.Border).padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Text(clock, color = Nso.Ink, fontSize = 12.sp)

@@ -68,6 +68,11 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
                     val priv = X25519.generatePrivateKey()
                     ephPriv[e.id] = priv
                     myPriv[e.id] = priv
+                    scope.launch {
+                        delay(15_000)
+                        if (sessions[e.id] == null && myPriv.containsKey(e.id))
+                            Bus.log("not verified after 15s: the friend's app is not answering - make sure nearMe is running on both phones, same build")
+                    }
                     transport.send(e.id, hello(priv))
                     Bus.log("handshake: hello sent")
                     scope.launch {   // lost/early hello? retry a few times until a session exists
