@@ -82,6 +82,7 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
                     ephPriv.remove(e.id); sessions.remove(e.id); myPriv.remove(e.id); peerEph.remove(e.id)
                     codeByEp.remove(e.id)?.let { code ->
                         epByCode.remove(code, e.id)
+                        codeByEp.entries.firstOrNull { it.value == code }?.let { epByCode[code] = it.key }
                         if (!codeByEp.containsValue(code)) Bus.online.update { s -> s - code }
                     }
                     if (pending.entries.removeIf { it.value.ep == e.id }) publishRequests()

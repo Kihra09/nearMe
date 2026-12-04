@@ -57,6 +57,13 @@ object SelfTest {
                 r.length == 3
             }
         }
+        step("internet relay reachable") {
+            val uri = java.net.URI(ctx.getSharedPreferences("radio", Context.MODE_PRIVATE)
+                .getString("relay", com.offlinemsg.transport.InternetTransport.DEFAULT_RELAY)
+                ?: com.offlinemsg.transport.InternetTransport.DEFAULT_RELAY)
+            val port = if (uri.port > 0) uri.port else 8883
+            java.net.Socket().use { s -> s.connect(java.net.InetSocketAddress(uri.host, port), 4000); true }
+        }
         out += "selftest done"
         return out
     }

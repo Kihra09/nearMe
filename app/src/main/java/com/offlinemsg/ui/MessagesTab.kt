@@ -64,7 +64,7 @@ private fun InboxScreen(onOpen: (ContactEntity) -> Unit) {
     val scope = rememberCoroutineScope()
     val hm = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val day = remember { SimpleDateFormat("d MMM", Locale.getDefault()) }
-    LaunchedEffect(Unit) { Repo.ensureSelf(ctx) }
+    LaunchedEffect(Unit) { Repo.ensureSelf(ctx); Repo.ensureBot(ctx) }
     val today = remember {
         val t = ClockGuard.check(ctx).trustedWall
         StreakMath.dayOf(t, StreakMath.tzOffset(t))
@@ -199,6 +199,7 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
     LaunchedEffect(msgs.size, fg) { if (fg) Repo.markRead(db, c.friendCode) }
 
     val status = when {
+        c.friendCode == Repo.BOT_CODE -> "Demo friend - replies automatically"
         isSelf -> "Saved messages - only you"
         c.friendCode in typing -> "typing..."
         c.friendCode in online -> "Active now - encrypted"

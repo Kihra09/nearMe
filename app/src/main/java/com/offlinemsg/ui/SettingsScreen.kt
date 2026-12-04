@@ -39,6 +39,11 @@ fun SettingsScreen() {
     var vibrate by remember { mutableStateOf(sp.getBoolean("vibrate", true)) }
     var autostart by remember { mutableStateOf(sp.getBoolean("autostart", true)) }
     var auto by remember { mutableStateOf(sp.getBoolean("autoAccept", false)) }
+    var internet by remember { mutableStateOf(sp.getBoolean("internet", true)) }
+    var relay by remember {
+        mutableStateOf(sp.getString("relay", com.offlinemsg.transport.InternetTransport.DEFAULT_RELAY)
+            ?: com.offlinemsg.transport.InternetTransport.DEFAULT_RELAY)
+    }
     var armed by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
 
@@ -64,6 +69,15 @@ fun SettingsScreen() {
         SettingSwitch("Auto-accept nearby friend requests", auto) {
             auto = it; sp.edit().putBoolean("autoAccept", it).apply()
         }
+
+        Text("Internet relay (works when Bluetooth / Wi-Fi Direct fails)", style = MaterialTheme.typography.titleSmall)
+        SettingSwitch("Also send over the internet", internet) { internet = it; sp.edit().putBoolean("internet", it).apply() }
+        OutlinedTextField(
+            relay, { relay = it; sp.edit().putString("relay", it.trim()).apply() },
+            label = { Text("Relay server (MQTT)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+        Text("Messages stay end-to-end encrypted and signed; the relay only sees scrambled bytes and a routing tag. It is a free public server with no uptime promise. Stop and Start the radio after changing.",
+            style = MaterialTheme.typography.bodySmall)
 
         Text("Data", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -33,10 +33,23 @@ class LoopbackTransport(
     @Volatile private var lastRx = 0L
     @Volatile private var lastWarn = 0L
     @Volatile private var peerInstance = 0
+    @Volatile private var connectedAt = 0L
+    @Volatile private var statsSent = false
+    @Volatile private var rxAll = 0
+    @Volatile private var rxData = 0
+    @Volatile private var txAll = 0
+    @Volatile private var txFail = 0
+    @Volatile private var lastTxError: String? = null
+
+    override fun owns(id: String) = id == PEER_ID
 
     private fun raw(type: Byte, body: ByteArray = ByteArray(0)) {
         val d = byteArrayOf(MAGIC1, MAGIC2, VERSION, type) + myInstance + body
-        runCatching { socket?.send(DatagramPacket(d, d.size, lo, peerPort)) }
+        try {
+            socket?.send(DatagramPacket(d, d.size, lo, peerPort)); txAll++
+        } catch (e: Exception) {
+            txFail++; lastTxError = "${e.javaClass.simpleName}: ${e.message}"
+        }
     }
 
     private fun warnOldBuild() {
@@ -48,7 +61,7 @@ class LoopbackTransport(
     }
 
     private fun markConnected(announceFound: Boolean) {
-        connected = true
+        connected = true; connectedAt = System.currentTimeMillis(); statsSent = false
         if (announceFound) _events.tryEmit(TransportEvent.Found(peerId, "loopback"))
         _events.tryEmit(TransportEvent.Connected(peerId))
     }
@@ -72,6 +85,7 @@ class LoopbackTransport(
                 }
                 val inst = ByteBuffer.wrap(data, 4, 4).int
                 lastRx = System.currentTimeMillis()
+                rxAll++
                 if (!connected) {
                     peerInstance = inst
                     markConnected(true)
@@ -83,7 +97,7 @@ class LoopbackTransport(
                 }
                 when (data[3]) {
                     HELLO -> raw(ACK)
-                    DATA -> _events.tryEmit(TransportEvent.Received(peerId, data.copyOfRange(HEADER, data.size)))
+                    DATA -> { rxData++; _events.tryEmit(TransportEvent.Received(peerId, data.copyOfRange(HEADER, data.size))) }
                 }
             }
         }
@@ -92,6 +106,10 @@ class LoopbackTransport(
                 if (!connected) raw(HELLO)
                 else {
                     raw(KEEP)
+                    if (!statsSent && System.currentTimeMillis() - connectedAt > 6000) {
+                        statsSent = true
+                        _events.tryEmit(TransportEvent.Info("loopback stats: rx=$rxAll (data=$rxData) tx=$txAll fail=$txFail ${lastTxError.orEmpty()}"))
+                    }
                     if (System.currentTimeMillis() - lastRx > 7000) {
                         connected = false; peerInstance = 0
                         _events.tryEmit(TransportEvent.Disconnected(peerId))

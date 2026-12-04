@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.offlinemsg.transport.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 class MessengerService : Service() {
@@ -33,10 +34,18 @@ class MessengerService : Service() {
         try {
             collectJob?.cancel()
             transport?.stop()
-            val t: Transport = if (BuildConfig.DEBUG)
-                CompositeTransport(NearbyTransport(this),
-                    LoopbackTransport(BuildConfig.LISTEN_PORT, BuildConfig.PEER_PORT, scope))
-            else NearbyTransport(this)
+            val sp = getSharedPreferences("radio", MODE_PRIVATE)
+            val extras = mutableListOf<Transport>()
+            if (BuildConfig.DEBUG) extras += LoopbackTransport(BuildConfig.LISTEN_PORT, BuildConfig.PEER_PORT, scope)
+            if (sp.getBoolean("internet", true)) {
+                extras += InternetTransport(
+                    sp.getString("relay", InternetTransport.DEFAULT_RELAY) ?: InternetTransport.DEFAULT_RELAY,
+                    com.offlinemsg.crypto.Identity.get(applicationContext).body,
+                    com.offlinemsg.data.AppDb.get(applicationContext).contacts().all().map { l -> l.map { it.friendCode } },
+                    scope,
+                )
+            }
+            val t: Transport = if (extras.isEmpty()) NearbyTransport(this) else CompositeTransport(NearbyTransport(this), extras)
             transport = t
             val eng = com.offlinemsg.core.Engine(applicationContext, scope, t)
             Bus.engine = eng
@@ -44,7 +53,7 @@ class MessengerService : Service() {
             val name = "${Build.MODEL}-${(1000..9999).random()}"
             t.start(name)
             Bus.running.value = true
-            Bus.log("started as $name (${if (t is CompositeTransport) "nearby + same-phone loopback" else "nearby"})")
+            Bus.log("started as $name (nearby${if (BuildConfig.DEBUG) " + loopback" else ""}${if (sp.getBoolean("internet", true)) " + internet" else ""})")
             scope.launch(Dispatchers.IO) {
                 com.offlinemsg.core.SelfTest.run(applicationContext).filter { it.contains("FAIL") }.forEach { Bus.log(it) }
             }

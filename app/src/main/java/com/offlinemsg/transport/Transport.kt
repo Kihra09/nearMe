@@ -15,6 +15,8 @@ sealed interface TransportEvent {
 /** Swap-able radio layer: Nearby in production, Loopback for one-phone tests. */
 interface Transport {
     val events: Flow<TransportEvent>
+    /** Which endpoint ids belong to this transport (used by CompositeTransport to route sends). */
+    fun owns(id: String): Boolean = false
     fun start(localName: String)
     fun stop()
     /** tag (e.g. message id) is echoed back in TransportEvent.Sent once the bytes left the radio. */

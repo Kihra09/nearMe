@@ -9,17 +9,18 @@ Rules for every update
 |---|------------------|-------|--------|
 | 10 | Settings tab (notifications, vibrate, autostart, nickname, reset, about) | delete-all-chats, scrollable tabs | DONE |
 | 11 | Message reactions (double-tap = heart, long-press = picker, synced) | DB migration kept; NSO/POLLYGRID window skin + taskbar + task-manager stats; handshake retry; old-build detection | DONE |
-| 12 | Reply-to / quote a message | jump to quoted message | next |
-| 13 | Delete for me / delete for everyone | undo bar | |
-| 14 | Images (compressed, thumbnail + full on tap) | save to gallery | |
-| 15 | Voice notes (hold to record) | waveform + playback speed | |
-| 16 | Nearby Room: open local channel for everyone in range | name + color per person | |
-| 17 | Relay mode: friends' phones carry messages for you (multi-hop) | hop counter, TTL | |
-| 18 | Disappearing messages timer per chat | | |
-| 19 | App lock (PIN / biometric) | hide previews | |
-| 20 | Encrypted backup / restore of chats | | |
-| 21 | Theme studio 2: Needy-Streamer-style presets, apply to Messages tab | wallpaper in TikTok chat | |
-| 22 | Streak extras: freeze, milestones, streak leaderboard of friends | celebration animation | |
-| 23 | Onboarding + permission wizard + radio self-heal | | |
-| 24 | Status / "now playing" notes shown to friends in range | | |
-| 25 | Polish pass: animations, empty states, accessibility, tablet layout | | |
+| 12 | Internet relay (MQTT, end-to-end encrypted) + demo friend bot + loopback diagnostics | relay URL setting, reachability self-test | DONE |
+| 13 | Reply-to / quote a message | jump to quoted message | next |
+| 14 | Delete for me / delete for everyone | undo bar | |
+| 15 | Images (compressed, thumbnail + full on tap) | save to gallery | |
+| 16 | Voice notes (hold to record) | waveform + playback speed | |
+| 17 | Nearby Room: open local channel for everyone in range | name + color per person | |
+| 18 | Relay mode: friends' phones carry messages for you (multi-hop) | hop counter, TTL | |
+| 19 | Disappearing messages timer per chat | | |
+| 20 | App lock (PIN / biometric) | hide previews | |
+| 21 | Encrypted backup / restore of chats | | |
+| 22 | Theme studio 2: Needy-Streamer-style presets, apply to Messages tab | wallpaper in TikTok chat | |
+| 23 | Streak extras: freeze, milestones, streak leaderboard of friends | celebration animation | |
+| 24 | Onboarding + permission wizard + radio self-heal | | |
+| 25 | Status / "now playing" notes shown to friends in range | | |
+| 26 | Polish pass: animations, empty states, accessibility, tablet layout | | |
