@@ -81,6 +81,7 @@ private fun InboxScreen(onOpen: (ContactEntity) -> Unit) {
     val unread by remember { db.messages().unreadCounts() }.collectAsState(emptyList())
     val online by Bus.online.collectAsState()
     val typing by Bus.typing.collectAsState()
+    val pres by Bus.presence.collectAsState()
     val myCode = remember { Identity.get(ctx).body }
     val scope = rememberCoroutineScope()
     val hm = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
@@ -159,7 +160,7 @@ private fun InboxScreen(onOpen: (ContactEntity) -> Unit) {
                                 Modifier.padding(top = 4.dp).background(Nso.HotPink).border(1.dp, Nso.Border)
                                     .padding(horizontal = 6.dp, vertical = 1.dp),
                             ) { Text("$n", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                        } else if (c.friendCode in online) {
+                        } else if (c.friendCode in online || pres[Bus.keyOf(c.friendCode)] == true) {
                             Box(Modifier.padding(top = 8.dp).size(9.dp).background(Nso.Sky).border(1.dp, Nso.Border))
                         }
                     }
@@ -181,6 +182,7 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
     val online by Bus.online.collectAsState()
     val peers by Bus.peers.collectAsState()
     val typing by Bus.typing.collectAsState()
+    val pres by Bus.presence.collectAsState()
     val lines by Bus.lines.collectAsState()
     val fg by Bus.foreground.collectAsState()
     val contact = live ?: c
@@ -237,6 +239,7 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
         isSelf -> "Saved messages - only you"
         c.friendCode in typing -> "typing..."
         c.friendCode in online -> "Active now - encrypted"
+        pres[Bus.keyOf(c.friendCode)] == true -> "Active now"
         peers.isNotEmpty() -> "Device nearby - verifying..."
         else -> "Friend offline - messages send when they're back"
     }

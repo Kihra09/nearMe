@@ -23,6 +23,8 @@ import com.offlinemsg.transport.LoopbackTransport
 import com.offlinemsg.transport.Transport
 import com.offlinemsg.transport.TransportEvent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -246,10 +248,54 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
     }
 
     suspend fun flush(code: String, maxState: Int = State.QUEUED) {
-        val ep = epByCode[code] ?: return
+        val ep = epByCode[code]
+        if (ep == null) { mailboxFlush(code); return }   // friend not reachable now: leave it in the mailbox
         for (m in db.messages().pendingOut(code, maxState)) {
             // SENT is set by TransportEvent.Sent (Nearby SUCCESS callback), not here
             sendEnc(ep, Packet.CHAT, UUID.fromString(m.messageId), code, m.bodyText.toByteArray(), tag = m.messageId)
+        }
+    }
+
+    /** Friend offline: upload waiting messages (encrypted) to the mailbox. They show as Sent, then Delivered when the friend fetches them. */
+    private suspend fun mailboxFlush(code: String) {
+        val mb = Bus.mailbox ?: return
+        if (code == Repo.BOT_CODE) return
+        val c = db.contacts().get(code) ?: return
+        if (c.publicKeyBase64.isEmpty()) return
+        val edPub = Base64.decode(c.publicKeyBase64, Base64.NO_WRAP)
+        for (m in db.messages().pendingOut(code, State.QUEUED)) {
+            val plain = byteArrayOf(1) + Packet.uuidBytes(UUID.fromString(m.messageId)) + m.bodyText.toByteArray()
+            val ok = withContext(Dispatchers.IO) { runCatching { mb.send(code, edPub, plain) }.getOrDefault(false) }
+            if (ok) db.messages().setState(m.messageId, State.SENT) else break
+        }
+    }
+
+    /** A message that was waiting in my mailbox. */
+    suspend fun onMail(code: String, plain: ByteArray) {
+        if (plain.size < 17) return
+        val bb = ByteBuffer.wrap(plain)
+        val type = bb.get().toInt()
+        val msb = bb.long; val lsb = bb.long
+        val mid = UUID(msb, lsb).toString()
+        when (type) {
+            1 -> {
+                val text = String(plain, 17, plain.size - 17)
+                val fresh = db.messages().insert(MessageEntity(mid, code, false, text,
+                    System.currentTimeMillis(), SystemClock.elapsedRealtime(), State.DELIVERED)) != -1L
+                if (!fresh) return
+                StreakEngine.onMessage(appCtx, db, code, false)
+                val c = db.contacts().get(code)
+                val mb = Bus.mailbox
+                if (c != null && mb != null && c.publicKeyBase64.isNotEmpty()) {
+                    val edPub = Base64.decode(c.publicKeyBase64, Base64.NO_WRAP)
+                    withContext(Dispatchers.IO) {
+                        runCatching { mb.send(code, edPub, byteArrayOf(2) + Packet.uuidBytes(UUID(msb, lsb))) }
+                    }
+                }
+                val viewing = Bus.openChat.value == code && Bus.foreground.value
+                if (viewing) Repo.markRead(db, code) else notifyMsg(code, text)
+            }
+            2 -> db.messages().setState(mid, State.DELIVERED)
         }
     }
 

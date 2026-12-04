@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.update
+import com.offlinemsg.Bus
 import org.eclipse.paho.client.mqttv3.IMqttActionListener
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
 import org.eclipse.paho.client.mqttv3.IMqttToken
@@ -42,6 +44,7 @@ class InternetTransport(
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
     private fun topic(tag: ByteArray) = "nearme/v1/${hex(tag)}"
+    private fun presenceTopic(tag: ByteArray) = "nearme/v1/presence/${hex(tag)}"
     override fun owns(id: String) = id.startsWith("mqtt:")
 
     private fun announce(ep: String) {
@@ -71,11 +74,17 @@ class InternetTransport(
             isAutomaticReconnect = true
             connectionTimeout = 15
             keepAliveInterval = 30
+            // if the app dies without saying goodbye, the relay publishes "offline" for us
+            setWill(presenceTopic(myTag), "offline".toByteArray(), 1, true)
             if (brokerUri.startsWith("ssl")) socketFactory = javax.net.ssl.SSLSocketFactory.getDefault()
         }
         c.setCallback(object : MqttCallbackExtended {
             override fun connectComplete(reconnect: Boolean, serverURI: String?) {
                 up = true
+                try {
+                    c.subscribe("nearme/v1/presence/+", 0)
+                    c.publish(presenceTopic(myTag), "online".toByteArray(), 1, true)
+                } catch (e: Exception) { }
                 try { c.subscribe(topic(myTag), 1) } catch (e: Exception) {
                     _events.tryEmit(TransportEvent.Info("internet: subscribe failed ${e.message}"))
                 }
@@ -91,6 +100,13 @@ class InternetTransport(
             }
 
             override fun messageArrived(topic: String?, message: MqttMessage?) {
+                val tp = topic ?: ""
+                if (tp.startsWith("nearme/v1/presence/")) {
+                    val key = tp.removePrefix("nearme/v1/presence/")
+                    val on = message?.payload?.let { String(it) } == "online"
+                    Bus.presence.update { it + (key to on) }
+                    return
+                }
                 val d = message?.payload ?: return
                 if (d.size >= 12 && d.copyOfRange(0, 12).contentEquals(myTag)) {
                     // our own self-test echo: the relay round-trip works
@@ -129,6 +145,7 @@ class InternetTransport(
     override fun stop() {
         jobs.forEach { it.cancel() }; jobs.clear()
         up = false; announced.clear()
+        try { client?.publish(presenceTopic(myTag), "offline".toByteArray(), 1, true) } catch (e: Exception) { }
         try { client?.disconnect() } catch (e: Exception) { }
         try { client?.close() } catch (e: Exception) { }
         client = null

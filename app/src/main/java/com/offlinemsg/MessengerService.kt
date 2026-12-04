@@ -14,6 +14,7 @@ import com.offlinemsg.crypto.Identity
 import com.offlinemsg.data.AppDb
 import com.offlinemsg.transport.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -22,6 +23,7 @@ class MessengerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var transport: Transport? = null
     private var collectJob: Job? = null
+    private var mailJob: Job? = null
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -40,6 +42,7 @@ class MessengerService : Service() {
         if (transport != null && intent?.getBooleanExtra(EXTRA_RESTART, false) != true) return START_STICKY
         try {
             collectJob?.cancel()
+            mailJob?.cancel()
             transport?.stop()
             val sp = getSharedPreferences("radio", MODE_PRIVATE)
             val radioOn = sp.getBoolean("radioOn", false)
@@ -63,6 +66,36 @@ class MessengerService : Service() {
             val name = "${Build.MODEL}-${(1000..9999).random()}"
             t.start(name)
             Bus.running.value = true
+            if (sp.getBoolean("mailbox", true)) {
+                val mbUrl = (sp.getString("mailbox_url", com.offlinemsg.core.Mailbox.DEFAULT_URL)
+                    ?: com.offlinemsg.core.Mailbox.DEFAULT_URL).trimEnd('/')
+                mailJob = scope.launch(Dispatchers.IO) {
+                    val db = AppDb.get(applicationContext)
+                    val me = Identity.get(applicationContext).body
+                    val mb = com.offlinemsg.core.Mailbox(applicationContext, mbUrl)
+                    Bus.mailbox = mb
+                    var keyOk = false
+                    var lastErr = ""
+                    while (isActive) {
+                        try {
+                            if (!keyOk) {
+                                keyOk = mb.publishKey()
+                                Bus.log(if (keyOk) "mailbox: ready (messages can wait for offline friends)" else "mailbox: cannot reach the database - check URL and rules (Test mailbox on the Radio tab)")
+                            }
+                            val contacts = db.contacts().all().first()
+                            mb.poll(contacts) { code, plain -> withContext(Dispatchers.Main) { Bus.engine?.onMail(code, plain) } }
+                            contacts.filter { it.friendCode != me }.forEach { c ->
+                                withContext(Dispatchers.Main) { Bus.engine?.flush(c.friendCode) }
+                            }
+                            lastErr = ""
+                        } catch (e: Exception) {
+                            val msg = "mailbox: ${e.message}"
+                            if (msg != lastErr) { lastErr = msg; Bus.log(msg) }
+                        }
+                        delay(10_000)
+                    }
+                }
+            }
             Bus.log("started $name: internet ${if (Bus.internet != null) "on" else "off"}, radio ${if (radioOn) "on" else "off"}")
         } catch (e: Throwable) {
             Bus.log("START FAILED: ${e.javaClass.simpleName}: ${e.message}")
@@ -97,7 +130,7 @@ class MessengerService : Service() {
     }
 
     private fun shutdown() {
-        collectJob?.cancel(); transport?.stop(); transport = null; Bus.engine = null; Bus.internet = null
+        collectJob?.cancel(); mailJob?.cancel(); transport?.stop(); transport = null; Bus.engine = null; Bus.internet = null; Bus.mailbox = null
         Bus.online.value = emptySet(); Bus.requests.value = emptyMap()
         Bus.running.value = false; Bus.peers.value = emptySet(); Bus.log("stopped")
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()

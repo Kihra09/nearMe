@@ -79,6 +79,18 @@ fun SettingsScreen() {
         Text("Messages stay end-to-end encrypted and signed; the relay only sees scrambled bytes and a routing tag. It is a free public server with no uptime promise. Stop and Start the radio after changing.",
             style = MaterialTheme.typography.bodySmall)
 
+        Text("Mailbox (send while friends are offline)", style = MaterialTheme.typography.titleSmall)
+        var mailOn by remember { mutableStateOf(sp.getBoolean("mailbox", true)) }
+        SettingSwitch("Use the mailbox", mailOn) { mailOn = it; sp.edit().putBoolean("mailbox", it).apply() }
+        var mailUrl by remember {
+            mutableStateOf(sp.getString("mailbox_url", com.offlinemsg.core.Mailbox.DEFAULT_URL) ?: com.offlinemsg.core.Mailbox.DEFAULT_URL)
+        }
+        OutlinedTextField(
+            mailUrl, { mailUrl = it; sp.edit().putString("mailbox_url", it.trim()).apply() },
+            label = { Text("Firebase database URL") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+        Text("Encrypted messages wait here until your friend opens the app (free Firebase plan). Restart the app after changing.",
+            style = MaterialTheme.typography.bodySmall)
         var headOn by remember { mutableStateOf(sp.getBoolean("chathead", false)) }
         SettingSwitch("Chat head bubble (needs 'display over other apps')", headOn) {
             headOn = it; sp.edit().putBoolean("chathead", it).apply()

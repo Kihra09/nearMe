@@ -125,6 +125,7 @@ private fun RadioScreen() {
             OutlinedButton(onClick = { Bus.internet?.selfTest() ?: Bus.log("internet: not connected") }) { Text("Test internet") }
             OutlinedButton(onClick = { ctx.startService(MessengerService.intent(ctx, MessengerService.ACTION_PING)) }) { Text("Ping") }
         }
+        OutlinedButton(onClick = { scope.launch(Dispatchers.IO) { Bus.log(Bus.mailbox?.test() ?: "mailbox: off or not started") } }) { Text("Test mailbox") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                 scope.launch(Dispatchers.IO) { SelfTest.run(ctx).forEach { Bus.log(it) } }

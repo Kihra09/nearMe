@@ -15,6 +15,10 @@ object Bus {
     val openChat = MutableStateFlow<String?>(null)
     val pendingOpen = MutableStateFlow<String?>(null)   // friend code to open in the Chats tab
     @Volatile var internet: InternetTransport? = null
+    @Volatile var mailbox: com.offlinemsg.core.Mailbox? = null
+    /** Active status from the relay: tag-hex -> online. Use isActive(friendCode). */
+    val presence = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    fun keyOf(code: String): String = com.offlinemsg.crypto.FriendCode.tag(code).joinToString("") { "%02x".format(it) }
     val typing = MutableStateFlow<Set<String>>(emptySet())           // friend codes currently typing to us
     val foreground = MutableStateFlow(false)
     @Volatile var engine: Engine? = null
