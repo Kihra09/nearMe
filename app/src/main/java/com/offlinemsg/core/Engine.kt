@@ -147,6 +147,7 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
         val mid = p.id.toString()
         when (p.type) {
             Packet.CHAT -> {
+                if (appCtx.getSharedPreferences("radio", Context.MODE_PRIVATE).getBoolean("block_$code", false)) return
                 val text = String(plain)
                 val fresh = db.messages().insert(MessageEntity(mid, code, false, text,
                     System.currentTimeMillis(), SystemClock.elapsedRealtime(), State.DELIVERED)) != -1L
@@ -159,6 +160,8 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
             }
             Packet.ACK_DELIVERED -> db.messages().setState(mid, State.DELIVERED)
             Packet.ACK_READ -> db.messages().setState(mid, State.READ)
+            Packet.UNSEND -> if (plain.size >= 16) db.messages().deleteIncoming(uuidAt(plain), code)
+            Packet.EDIT -> if (plain.size >= 16) db.messages().setBodyIncoming(uuidAt(plain), code, String(plain, 16, plain.size - 16))
             Packet.REACTION -> if (plain.size >= 16) {
                 val bb = ByteBuffer.wrap(plain)
                 val msb = bb.long; val lsb = bb.long
@@ -229,13 +232,17 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
 
     private suspend fun notifyMsg(code: String, text: String) {
         val sp = appCtx.getSharedPreferences("radio", Context.MODE_PRIVATE)
+        if (sp.getBoolean("dnd", false)) {
+            val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            if (h >= 22 || h < 7) return
+        }
         if (sp.getBoolean("vibrate", true)) {
             runCatching {
                 val v = appCtx.getSystemService(android.os.VibratorManager::class.java).defaultVibrator
                 v.vibrate(android.os.VibrationEffect.createOneShot(45, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
             }
         }
-        if (!sp.getBoolean("notify", true) || sp.getBoolean("mute_$code", false)) return
+        if (!sp.getBoolean("notify", true) || Local.muted(appCtx, code)) return
         val nick = db.contacts().get(code)?.nickname ?: "Friend"
         val nm = appCtx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("msgs", "Messages", NotificationManager.IMPORTANCE_HIGH))
@@ -243,7 +250,8 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(appCtx, "msgs")
             .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle(nick).setContentText(if (text.startsWith("img:")) "Photo" else if (text.startsWith("sticker:")) "Sticker" else text).setContentIntent(pi).setAutoCancel(true).build()
+            .setGroup("nearme-$code")
+            .setContentTitle(nick).setContentText(if (sp.getBoolean("hide_preview", false)) "New message" else if (text.startsWith("img:")) "Photo" else if (text.startsWith("sticker:")) "Sticker" else text.substringAfter('\u0001')).setContentIntent(pi).setAutoCancel(true).build()
         nm.notify(code.hashCode(), n)
     }
 
@@ -279,6 +287,7 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
         val mid = UUID(msb, lsb).toString()
         when (type) {
             1 -> {
+                if (appCtx.getSharedPreferences("radio", Context.MODE_PRIVATE).getBoolean("block_$code", false)) return
                 val text = String(plain, 17, plain.size - 17)
                 val fresh = db.messages().insert(MessageEntity(mid, code, false, text,
                     System.currentTimeMillis(), SystemClock.elapsedRealtime(), State.DELIVERED)) != -1L
@@ -296,6 +305,30 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
                 if (viewing) Repo.markRead(db, code) else notifyMsg(code, text)
             }
             2 -> db.messages().setState(mid, State.DELIVERED)
+            3 -> db.messages().deleteIncoming(mid, code)
+            4 -> db.messages().setBodyIncoming(mid, code, String(plain, 17, plain.size - 17))
+        }
+    }
+
+    private fun uuidAt(b: ByteArray): String {
+        val bb = ByteBuffer.wrap(b)
+        return UUID(bb.long, bb.long).toString()
+    }
+
+    /** Unsend (3) or edit (4) of one of my messages: live if the friend is connected, otherwise through the mailbox. */
+    suspend fun sendControl(code: String, type: Int, messageId: String, text: String = "") {
+        val idBytes = Packet.uuidBytes(UUID.fromString(messageId))
+        val ep = epByCode[code]
+        if (ep != null) {
+            sendEnc(ep, if (type == 3) Packet.UNSEND else Packet.EDIT, UUID.randomUUID(), code, idBytes + text.toByteArray())
+            return
+        }
+        val mb = Bus.mailbox ?: return
+        val c = db.contacts().get(code) ?: return
+        if (c.publicKeyBase64.isEmpty()) return
+        val edPub = Base64.decode(c.publicKeyBase64, Base64.NO_WRAP)
+        withContext(Dispatchers.IO) {
+            runCatching { mb.send(code, edPub, byteArrayOf(type.toByte()) + idBytes + text.toByteArray()) }
         }
     }
 

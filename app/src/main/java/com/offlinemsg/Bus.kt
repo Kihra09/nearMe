@@ -13,7 +13,9 @@ object Bus {
     val online = MutableStateFlow<Set<String>>(emptySet())           // verified friend codes in range
     val requests = MutableStateFlow<Map<String, String>>(emptyMap()) // friend code -> nickname (unpaired, verified)
     val openChat = MutableStateFlow<String?>(null)
-    val pendingOpen = MutableStateFlow<String?>(null)   // friend code to open in the Chats tab
+    val pendingOpen = MutableStateFlow<String?>(null)
+    val tick = MutableStateFlow(0)   // bumps when a per-friend local setting changes
+    fun bump() = tick.update { it + 1 }   // friend code to open in the Chats tab
     @Volatile var internet: InternetTransport? = null
     @Volatile var mailbox: com.offlinemsg.core.Mailbox? = null
     /** Active status from the relay: tag-hex -> online. Use isActive(friendCode). */

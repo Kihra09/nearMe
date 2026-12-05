@@ -99,8 +99,20 @@ interface MessageDao {
     @Query("DELETE FROM messages")
     suspend fun deleteAll()
 
+    @Query("SELECT * FROM messages ORDER BY senderWallTime")
+    suspend fun everything(): List<MessageEntity>
+
     @Query("DELETE FROM messages WHERE messageId = :id")
     suspend fun deleteOne(id: String)
+
+    @Query("UPDATE messages SET bodyText = :b WHERE messageId = :id")
+    suspend fun setBody(id: String, b: String)
+
+    @Query("DELETE FROM messages WHERE messageId = :id AND friendCode = :c AND isOutgoing = 0")
+    suspend fun deleteIncoming(id: String, c: String)
+
+    @Query("UPDATE messages SET bodyText = :b WHERE messageId = :id AND friendCode = :c AND isOutgoing = 0")
+    suspend fun setBodyIncoming(id: String, c: String, b: String)
 
     @Query("UPDATE messages SET myReaction = :r WHERE messageId = :id")
     suspend fun setMy(id: String, r: String?)

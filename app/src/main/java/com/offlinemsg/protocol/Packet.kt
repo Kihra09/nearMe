@@ -23,6 +23,8 @@ class Packet(val type: Int, val id: UUID, val target: ByteArray, val payload: By
         const val STREAK_SYNC = 5
         const val TYPING = 6
         const val REACTION = 7
+        const val UNSEND = 8
+        const val EDIT = 9
         const val HEADER = 29
 
         fun decode(bytes: ByteArray): Packet? {

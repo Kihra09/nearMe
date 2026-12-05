@@ -31,9 +31,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeStore.init(applicationContext)
+        // remember the last crash so it shows in the log after restart
+        val cp = getSharedPreferences("radio", MODE_PRIVATE)
+        cp.getString("lastCrash", null)?.let { Bus.log("last crash: $it"); cp.edit().remove("lastCrash").apply() }
+        val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { th, ex ->
+            cp.edit().putString("lastCrash", "${ex.javaClass.simpleName}: ${ex.message} @ ${ex.stackTrace.firstOrNull()}").commit()
+            prevHandler?.uncaughtException(th, ex)
+        }
+        val fontScale = cp.getFloat("fontScale", 1f)
         // Internet connects as soon as the app opens (Wi-Fi or mobile data, no radio permissions needed).
         if (!Bus.running.value) startSvc(this)
-        setContent { com.offlinemsg.ui.NsoTheme { Root() } }
+        setContent {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, fontScale)
+            ) { com.offlinemsg.ui.NsoTheme { Root() } }
+        }
     }
 
     override fun onStart() { super.onStart(); Bus.foreground.value = true }
@@ -51,6 +65,22 @@ private fun Root() {
     val rctx = LocalContext.current
     val unreadRows by remember { AppDb.get(rctx).messages().unreadCounts() }.collectAsState(emptyList())
     val unreadTotal = unreadRows.sumOf { it.n }
+    val obSp = remember { rctx.getSharedPreferences("radio", Context.MODE_PRIVATE) }
+    var showWelcome by remember { mutableStateOf(!obSp.getBoolean("onboarded", false)) }
+    if (showWelcome) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Welcome to nearMe") },
+            text = {
+                Text("1. Add friends: scan or paste each other's code (do it on both phones).\n" +
+                    "2. Chats: messages go over the internet, or over Radio when it is on.\n" +
+                    "3. If a friend is offline, your message waits in the mailbox until they open the app.")
+            },
+            confirmButton = {
+                TextButton({ obSp.edit().putBoolean("onboarded", true).apply(); showWelcome = false }) { Text("Got it") }
+            },
+        )
+    }
     Box(Modifier.fillMaxSize()) {
         com.offlinemsg.ui.PatternBackground(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().systemBarsPadding()) {

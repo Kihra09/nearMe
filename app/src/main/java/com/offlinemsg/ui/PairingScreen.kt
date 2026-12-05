@@ -89,6 +89,11 @@ fun PairingScreen(onOpen: (ContactEntity) -> Unit) {
             }) { Text("Copy mine") }
             OutlinedButton({ add(cm.primaryClip?.getItemAt(0)?.text?.toString()) }) { Text("Paste") }
         }
+        OutlinedButton({
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_TEXT, "Add me on nearMe. Paste this in Add friends:\n" + Pairing.payload(id.publicKey, nick))
+            ctx.startActivity(android.content.Intent.createChooser(send, "Share my code"))
+        }) { Text("Share my code (invite)") }
         if (msg.isNotEmpty()) Text(msg)
 
         if (requests.isNotEmpty()) {

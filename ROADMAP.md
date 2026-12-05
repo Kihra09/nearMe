@@ -24,3 +24,11 @@ Rules for every update
 | 24 | Onboarding + permission wizard + radio self-heal | | |
 | 25 | Status / "now playing" notes shown to friends in range | | |
 | 26 | Polish pass: animations, empty states, accessibility, tablet layout | | |
+
+## Update 18 (done)
+Archive chats, mute 1h/8h/always, jump to quoted message, smooth message animation, text size,
+crash log shown after restart, welcome screen, share my code, export all chats, notification grouping.
+
+## Skipped for now (needs more than free/untested code)
+Profile photos, group chats, voice notes, video, polls, disappearing messages, link previews,
+reply-from-notification, dark mode, per-chat wallpaper, app lock (you asked to skip), automated tests.

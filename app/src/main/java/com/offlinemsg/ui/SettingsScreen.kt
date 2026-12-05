@@ -17,6 +17,7 @@ import com.offlinemsg.data.AppDb
 import com.offlinemsg.data.Prefs
 import com.offlinemsg.theme.ThemeSettings
 import com.offlinemsg.theme.ThemeStore
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
@@ -79,6 +80,11 @@ fun SettingsScreen() {
         Text("Messages stay end-to-end encrypted and signed; the relay only sees scrambled bytes and a routing tag. It is a free public server with no uptime promise. Stop and Start the radio after changing.",
             style = MaterialTheme.typography.bodySmall)
 
+        var dndOn by remember { mutableStateOf(sp.getBoolean("dnd", false)) }
+        SettingSwitch("Do not disturb 22:00-07:00 (no popups or buzz)", dndOn) { dndOn = it; sp.edit().putBoolean("dnd", it).apply() }
+        var hideOn by remember { mutableStateOf(sp.getBoolean("hide_preview", false)) }
+        SettingSwitch("Hide message text in notifications", hideOn) { hideOn = it; sp.edit().putBoolean("hide_preview", it).apply() }
+
         Text("Mailbox (send while friends are offline)", style = MaterialTheme.typography.titleSmall)
         var mailOn by remember { mutableStateOf(sp.getBoolean("mailbox", true)) }
         SettingSwitch("Use the mailbox", mailOn) { mailOn = it; sp.edit().putBoolean("mailbox", it).apply() }
@@ -104,6 +110,10 @@ fun SettingsScreen() {
             } else com.offlinemsg.ChatHeadService.stop(ctx)
         }
 
+        var fs by remember { mutableStateOf(sp.getFloat("fontScale", 1f)) }
+        Text("Text size ${(fs * 100).toInt()}% (restart the app to apply)", style = MaterialTheme.typography.titleSmall)
+        Slider(fs, { fs = it; sp.edit().putFloat("fontScale", it).apply() }, valueRange = 0.85f..1.4f)
+
         Text("Data", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ ThemeStore.update(ctx) { ThemeSettings() }; msg = "Theme reset" }) { Text("Reset theme") }
@@ -114,6 +124,21 @@ fun SettingsScreen() {
                 msg = if (go) "All chats deleted" else "Tap again to delete ALL chats"
             }) { Text(if (armed) "Tap again to confirm" else "Delete all chats") }
         }
+        OutlinedButton({
+            scope.launch {
+                val all = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val db = AppDb.get(ctx)
+                    val names = db.contacts().all().first().associate { it.friendCode to com.offlinemsg.data.Local.nick(ctx, it.friendCode, it.nickname) }
+                    val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                    db.messages().everything().joinToString("\n") { m ->
+                        "${fmt.format(java.util.Date(m.senderWallTime))} | ${names[m.friendCode] ?: m.friendCode} | ${if (m.isOutgoing) "me" else "them"}: ${previewOf(m.bodyText).take(300)}"
+                    }
+                }
+                ctx.startActivity(android.content.Intent.createChooser(
+                    android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, all), "Export all chats"))
+            }
+        }) { Text("Export all chats") }
         if (msg.isNotEmpty()) Text(msg, style = MaterialTheme.typography.bodySmall)
 
         Text("About", style = MaterialTheme.typography.titleSmall)
