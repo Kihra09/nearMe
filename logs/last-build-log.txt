@@ -1,5 +1,5 @@
-nearMe build 20  Sat Dec  5 15:25:55 UTC 2026
-commit 12c5b6adfc415f1b0708176bc2db18af41a0d103
+nearMe build 21  Sun Dec  6 10:39:15 UTC 2026
+commit b47c8602365f23ee89f868b3fd1caf1f1e07f076
 signing key ok
 ANDROID_HOME=/usr/local/lib/android/sdk sdkmanager=/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
 Loading package information...                                                  Loading local repository...                                                     [                                       ] 3% Loading local repository...        [                                       ] 3% Fetch remote repository...         [=                                      ] 3% Fetch remote repository...         [=                                      ] 4% Fetch remote repository...         [=                                      ] 5% Fetch remote repository...         [==                                     ] 5% Fetch remote repository...         [==                                     ] 6% Fetch remote repository...         [==                                     ] 7% Fetch remote repository...         [==                                     ] 7% Computing updates...               [===                                    ] 8% Computing updates...               [===                                    ] 10% Computing updates...              [=======================================] 100% Computing updates...             
@@ -25,26 +25,26 @@ Daemon will be stopped at the end of the build
 > Task :app:javaPreCompileLiveDebug
 > Task :app:mergeLiveDebugShaders
 > Task :app:compileLiveDebugShaders NO-SOURCE
-> Task :app:processLiveDebugManifestForPackage
 > Task :app:generateLiveDebugAssets UP-TO-DATE
 > Task :app:mergeLiveDebugAssets
 > Task :app:compressLiveDebugAssets
 > Task :app:desugarLiveDebugFileDependencies
-> Task :app:mergeLiveDebugJniLibFolders
+> Task :app:processLiveDebugManifestForPackage
 > Task :app:checkLiveDebugDuplicateClasses
-> Task :app:mergeLiveDebugNativeLibs
-> Task :app:processLiveDebugResources
+> Task :app:mergeLiveDebugJniLibFolders
 > Task :app:mergeLibDexLiveDebug
 > Task :app:validateSigningLiveDebug
+> Task :app:mergeLiveDebugNativeLibs
 > Task :app:writeLiveDebugAppMetadata
+> Task :app:writeLiveDebugSigningConfigVersions
+> Task :app:preADebugBuild UP-TO-DATE
+> Task :app:mergeADebugNativeDebugMetadata NO-SOURCE
 
 > Task :app:stripLiveDebugDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
-> Task :app:writeLiveDebugSigningConfigVersions
-> Task :app:preADebugBuild UP-TO-DATE
-> Task :app:mergeADebugNativeDebugMetadata NO-SOURCE
 > Task :app:generateADebugBuildConfig
+> Task :app:processLiveDebugResources
 > Task :app:checkADebugAarMetadata
 > Task :app:generateADebugResValues
 > Task :app:mapADebugSourceSetPaths
@@ -53,11 +53,11 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:parseADebugLocalResources
 > Task :app:createADebugCompatibleScreenManifests
 > Task :app:extractDeepLinksADebug
+> Task :app:mergeADebugResources
 > Task :app:processADebugMainManifest
 > Task :app:processADebugManifest
 > Task :app:processADebugManifestForPackage
 > Task :app:javaPreCompileADebug
-> Task :app:mergeADebugResources
 > Task :app:mergeADebugShaders
 > Task :app:compileADebugShaders NO-SOURCE
 > Task :app:generateADebugAssets UP-TO-DATE
@@ -67,9 +67,9 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:processADebugResources
 > Task :app:checkADebugDuplicateClasses
 > Task :app:mergeExtDexLiveDebug
-> Task :app:mergeLibDexADebug
 > Task :app:kspLiveDebugKotlin
 > Task :app:kspADebugKotlin
+> Task :app:mergeLibDexADebug
 > Task :app:mergeADebugJniLibFolders
 > Task :app:mergeADebugNativeLibs
 
@@ -78,13 +78,13 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 
 > Task :app:validateSigningADebug
 > Task :app:writeADebugAppMetadata
-> Task :app:mergeExtDexADebug
 > Task :app:writeADebugSigningConfigVersions
-
+> Task :app:mergeExtDexADebug
 > Task :app:compileLiveDebugKotlin
+> Task :app:compileADebugKotlin
 w: file:///home/runner/work/nearMe/nearMe/app/src/main/java/com/offlinemsg/ChatHeadService.kt:227:56 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
 
-> Task :app:compileADebugKotlin
+> Task :app:compileLiveDebugKotlin
 w: file:///home/runner/work/nearMe/nearMe/app/src/main/java/com/offlinemsg/ChatHeadService.kt:227:56 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
 
 > Task :app:compileADebugJavaWithJavac
@@ -105,7 +105,7 @@ w: file:///home/runner/work/nearMe/nearMe/app/src/main/java/com/offlinemsg/ChatH
 > Task :app:packageADebug
 > Task :app:createADebugApkListingFileRedirect
 > Task :app:assembleADebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1796484380414.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1796553578464.json
 
-BUILD SUCCESSFUL in 57s
+BUILD SUCCESSFUL in 1m 17s
 76 actionable tasks: 76 executed

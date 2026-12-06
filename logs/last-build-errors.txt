@@ -1,22 +1,22 @@
 steps: signing=success java=success sdk=success gradle-setup=success build=success
 ----- errors -----
 ----- last 80 lines -----
-> Task :app:desugarLiveDebugFileDependencies
-> Task :app:mergeLiveDebugJniLibFolders
+> Task :app:processLiveDebugManifestForPackage
 > Task :app:checkLiveDebugDuplicateClasses
-> Task :app:mergeLiveDebugNativeLibs
-> Task :app:processLiveDebugResources
+> Task :app:mergeLiveDebugJniLibFolders
 > Task :app:mergeLibDexLiveDebug
 > Task :app:validateSigningLiveDebug
+> Task :app:mergeLiveDebugNativeLibs
 > Task :app:writeLiveDebugAppMetadata
+> Task :app:writeLiveDebugSigningConfigVersions
+> Task :app:preADebugBuild UP-TO-DATE
+> Task :app:mergeADebugNativeDebugMetadata NO-SOURCE
 
 > Task :app:stripLiveDebugDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
-> Task :app:writeLiveDebugSigningConfigVersions
-> Task :app:preADebugBuild UP-TO-DATE
-> Task :app:mergeADebugNativeDebugMetadata NO-SOURCE
 > Task :app:generateADebugBuildConfig
+> Task :app:processLiveDebugResources
 > Task :app:checkADebugAarMetadata
 > Task :app:generateADebugResValues
 > Task :app:mapADebugSourceSetPaths
@@ -25,11 +25,11 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:parseADebugLocalResources
 > Task :app:createADebugCompatibleScreenManifests
 > Task :app:extractDeepLinksADebug
+> Task :app:mergeADebugResources
 > Task :app:processADebugMainManifest
 > Task :app:processADebugManifest
 > Task :app:processADebugManifestForPackage
 > Task :app:javaPreCompileADebug
-> Task :app:mergeADebugResources
 > Task :app:mergeADebugShaders
 > Task :app:compileADebugShaders NO-SOURCE
 > Task :app:generateADebugAssets UP-TO-DATE
@@ -39,9 +39,9 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:processADebugResources
 > Task :app:checkADebugDuplicateClasses
 > Task :app:mergeExtDexLiveDebug
-> Task :app:mergeLibDexADebug
 > Task :app:kspLiveDebugKotlin
 > Task :app:kspADebugKotlin
+> Task :app:mergeLibDexADebug
 > Task :app:mergeADebugJniLibFolders
 > Task :app:mergeADebugNativeLibs
 
@@ -50,13 +50,13 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 
 > Task :app:validateSigningADebug
 > Task :app:writeADebugAppMetadata
-> Task :app:mergeExtDexADebug
 > Task :app:writeADebugSigningConfigVersions
-
+> Task :app:mergeExtDexADebug
 > Task :app:compileLiveDebugKotlin
+> Task :app:compileADebugKotlin
 w: file:///home/runner/work/nearMe/nearMe/app/src/main/java/com/offlinemsg/ChatHeadService.kt:227:56 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
 
-> Task :app:compileADebugKotlin
+> Task :app:compileLiveDebugKotlin
 w: file:///home/runner/work/nearMe/nearMe/app/src/main/java/com/offlinemsg/ChatHeadService.kt:227:56 'static field SOFT_INPUT_ADJUST_RESIZE: Int' is deprecated. Deprecated in Java.
 
 > Task :app:compileADebugJavaWithJavac
@@ -77,7 +77,7 @@ w: file:///home/runner/work/nearMe/nearMe/app/src/main/java/com/offlinemsg/ChatH
 > Task :app:packageADebug
 > Task :app:createADebugApkListingFileRedirect
 > Task :app:assembleADebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1796484380414.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1796553578464.json
 
-BUILD SUCCESSFUL in 57s
+BUILD SUCCESSFUL in 1m 17s
 76 actionable tasks: 76 executed
