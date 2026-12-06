@@ -130,6 +130,7 @@ private fun RadioScreen() {
             style = MaterialTheme.typography.titleSmall,
         )
         com.offlinemsg.ui.TaskManagerWindow()
+        lines.take(2).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(radioOn, { on ->
                 if (!on) setRadio(false)
@@ -145,7 +146,10 @@ private fun RadioScreen() {
             "Internet connects automatically on Wi-Fi or mobile data. The radio is optional: it needs Bluetooth, Wi-Fi and Location on.",
             style = MaterialTheme.typography.bodySmall,
         )
-        RadioCheck()
+        if (radioOn) RadioCheck()
+        var adv by remember { mutableStateOf(false) }
+        OutlinedButton(onClick = { adv = !adv }) { Text(if (adv) "Hide advanced tools" else "Advanced tools") }
+        if (adv) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(auto, { auto = it; sp.edit().putBoolean("autoAccept", it).apply() })
             Spacer(Modifier.width(10.dp))
@@ -176,6 +180,7 @@ private fun RadioScreen() {
         }) { Text("Battery: allow background") }
         Text("Log", style = MaterialTheme.typography.titleSmall)
         lines.take(60).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
         Spacer(Modifier.height(16.dp))
     }
 }

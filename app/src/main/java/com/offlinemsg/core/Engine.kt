@@ -266,15 +266,29 @@ class Engine(ctx: Context, private val scope: CoroutineScope, private val transp
 
     /** Friend offline: upload waiting messages (encrypted) to the mailbox. They show as Sent, then Delivered when the friend fetches them. */
     private suspend fun mailboxFlush(code: String) {
-        val mb = Bus.mailbox ?: return
         if (code == Repo.BOT_CODE) return
+        val mb = Bus.mailbox
+        if (mb == null) {
+            Bus.mailNote.update { it + (code to "mailbox is off in Settings and your friend is not connected") }
+            return
+        }
         val c = db.contacts().get(code) ?: return
         if (c.publicKeyBase64.isEmpty()) return
         val edPub = Base64.decode(c.publicKeyBase64, Base64.NO_WRAP)
         for (m in db.messages().pendingOut(code, State.QUEUED)) {
             val plain = byteArrayOf(1) + Packet.uuidBytes(UUID.fromString(m.messageId)) + m.bodyText.toByteArray()
-            val ok = withContext(Dispatchers.IO) { runCatching { mb.send(code, edPub, plain) }.getOrDefault(false) }
-            if (ok) db.messages().setState(m.messageId, State.SENT) else break
+            val ok = withContext(Dispatchers.IO) {
+                try { mb.send(code, edPub, plain) } catch (e: Exception) {
+                    mb.lastFail = "no internet, or the mailbox is unreachable (${e.javaClass.simpleName})"; false
+                }
+            }
+            if (ok) {
+                db.messages().setState(m.messageId, State.SENT)
+                Bus.mailNote.update { it - code }
+            } else {
+                Bus.mailNote.update { it + (code to mb.lastFail) }
+                break
+            }
         }
     }
 

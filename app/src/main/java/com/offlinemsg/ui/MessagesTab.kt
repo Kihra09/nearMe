@@ -33,6 +33,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
@@ -194,8 +195,10 @@ private fun InboxScreen(onOpen: (ContactEntity) -> Unit) {
         Row(Modifier.fillMaxWidth().background(Nso.Header).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("* ${online.size} nearby", color = Nso.Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
             NsoButton(listOf("All", "Unread", "Archived")[mode]) { mode = (mode + 1) % 3 }
-            Spacer(Modifier.width(6.dp))
-            NsoButton("Read all") { scope.launch { rows.forEach { Repo.markRead(db, it.friendCode) } } }
+            if (unread.any { it.n > 0 }) {
+                Spacer(Modifier.width(6.dp))
+                NsoButton("Read all") { scope.launch { rows.forEach { Repo.markRead(db, it.friendCode) } } }
+            }
         }
         TextField(
             query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).border(2.dp, Nso.Border),
@@ -294,6 +297,7 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
     val pres by Bus.presence.collectAsState()
     val fg by Bus.foreground.collectAsState()
     val tick by Bus.tick.collectAsState()
+    val notes by Bus.mailNote.collectAsState()
     val contact = live ?: c
     val isSelf = remember(c.friendCode) { Identity.get(ctx).body == c.friendCode }
     val name = remember(tick, contact.nickname) { Local.nick(ctx, c.friendCode, contact.nickname) }
@@ -301,6 +305,8 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
     val archived = remember(tick) { Local.archived(ctx, c.friendCode) }
     val muted = remember(tick) { Local.muted(ctx, c.friendCode) }
     val blocked = remember(tick) { Local.blocked(ctx, c.friendCode) }
+    val wallColor = remember(tick) { Local.wallColor(ctx, c.friendCode)?.let { Color(it) } }
+    val wallImg = remember(tick) { Local.wallImage(ctx, c.friendCode)?.let { f -> BitmapFactory.decodeFile(f.path)?.asImageBitmap() } }
     val hm = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val dayFmt = remember { SimpleDateFormat("EEE d MMM", Locale.getDefault()) }
     var text by remember(c.friendCode) { mutableStateOf(Local.drafts[c.friendCode] ?: "") }
@@ -310,6 +316,8 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
     var editing by remember { mutableStateOf<MessageEntity?>(null) }
     var forwarding by remember { mutableStateOf<MessageEntity?>(null) }
     var showMenu by remember { mutableStateOf(false) }
+    var showSafety by remember { mutableStateOf(false) }
+    var showWall by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf(false) }
@@ -328,6 +336,13 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
         if (uri != null) scope.launch {
             val b64 = withContext(Dispatchers.IO) { encodePhoto(ctx, uri) }
             if (b64 != null) Repo.send(ctx, c.friendCode, "img:$b64") else Bus.log("photo too large or unreadable")
+        }
+    }
+
+    val wallPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            withContext(Dispatchers.IO) { saveChatWallpaper(ctx, uri, c.friendCode) }
+            Local.setWallImage(ctx, c.friendCode)
         }
     }
 
@@ -396,6 +411,24 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
     val waiting = msgs.count { it.isOutgoing && it.deliveryState == 0 }
     val lastOut = msgs.indexOfLast { it.isOutgoing }
 
+    if (showSafety) {
+        val mine = Identity.get(ctx).publicKey
+        val theirs = runCatching { android.util.Base64.decode(contact.publicKeyBase64, android.util.Base64.NO_WRAP) }.getOrNull()
+        val fb = Bus.mailbox?.friendBuilds?.get(c.friendCode)
+        AlertDialog(
+            onDismissRequest = { showSafety = false },
+            title = { Text("Safety number") },
+            text = {
+                Text(
+                    if (theirs == null || theirs.size != 32) "No key stored for this chat."
+                    else safetyNumber(mine, theirs) +
+                        "\n\nYour friend's phone must show exactly the same numbers. Compare them in person or on a call." +
+                        "\n\nFriend's app build: ${fb ?: "unknown"} (yours: ${com.offlinemsg.BuildConfig.VERSION_CODE})"
+                )
+            },
+            confirmButton = { TextButton({ showSafety = false }) { Text("Close") } },
+        )
+    }
     if (renaming) {
         var nv by remember { mutableStateOf(name) }
         AlertDialog(
@@ -428,17 +461,24 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().padding(8.dp).imePadding()) {
-        NsoWindow(name, Modifier.weight(1f).fillMaxWidth(), body = Nso.ChatPink, fillHeight = true) {
+        NsoWindow(name, Modifier.weight(1f).fillMaxWidth(), body = wallColor ?: Nso.ChatPink, fillHeight = true) {
             Row(Modifier.fillMaxWidth().background(Nso.Header).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 NsoButton("< Back", onClick = onBack)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(status, color = Nso.Ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (waiting > 0) Text("$waiting waiting to send", color = Nso.Ink.copy(alpha = 0.7f), fontSize = 10.sp)
+                    if (waiting > 0) {
+                        val why = if (c.friendCode in online) "connecting..." else (notes[c.friendCode] ?: "waiting for your friend or the mailbox")
+                        Text("$waiting waiting: $why", color = Nso.Ink.copy(alpha = 0.85f), fontSize = 10.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 if (StreakMath.alive(contact, today)) {
                     Text("\uD83D\uDD25 ${contact.streakCount}", color = Nso.Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Spacer(Modifier.width(6.dp))
+                }
+                if (waiting > 0) {
+                    NsoButton("Resend") { scope.launch { Bus.engine?.flush(c.friendCode) } }
+                    Spacer(Modifier.width(4.dp))
                 }
                 NsoButton("...") { showMenu = !showMenu }
             }
@@ -458,6 +498,8 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
                         NsoButton("Mute") { Local.muteFor(ctx, c.friendCode, -1L) }
                     }
                     NsoButton("Rename") { renaming = true }
+                    if (!isSelf && c.friendCode != Repo.BOT_CODE) NsoButton("Safety #") { showSafety = true }
+                    NsoButton("Wallpaper") { showWall = !showWall }
                     if (!isSelf && c.friendCode != Repo.BOT_CODE) {
                         NsoButton(if (blocked) "Unblock" else "Block") { Local.setBlocked(ctx, c.friendCode, !blocked) }
                     }
@@ -475,6 +517,19 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
                     }
                 }
             }
+            if (showWall) {
+                Row(
+                    Modifier.fillMaxWidth().background(Nso.Header).horizontalScroll(rememberScrollState()).padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NsoButton("Default") { Local.setWallColor(ctx, c.friendCode, null) }
+                    listOf("#F09AEB", "#CCE2FF", "#C8F5D0", "#FFE9A8", "#D9C8F5", "#FFC1DE", "#2A2670").forEach { hx ->
+                        Box(Modifier.size(30.dp).background(Color(android.graphics.Color.parseColor(hx))).border(2.dp, Nso.Border)
+                            .clickable { Local.setWallColor(ctx, c.friendCode, hx) })
+                    }
+                    NsoButton("Photo") { wallPick.launch("image/*") }
+                }
+            }
             if (searching) {
                 TextField(
                     query, { query = it }, Modifier.fillMaxWidth().padding(6.dp).border(2.dp, Nso.Border),
@@ -488,8 +543,10 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
                 )
             }
 
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (wallImg != null) Image(wallImg, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(), state = listState, reverseLayout = true,
+                Modifier.fillMaxSize(), state = listState, reverseLayout = true,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
             ) {
                 itemsIndexed(shown.asReversed(), key = { _, m -> m.messageId }) { i, m ->
@@ -525,7 +582,7 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
                                 if (m.messageId == msgs.getOrNull(lastOut)?.messageId) {
                                     val label = when (m.deliveryState) {
-                                        0 -> "... Sending"; 1 -> "\u2713 Sent"; 2 -> "\u2713\u2713 Delivered"; else -> "\u2713\u2713 Seen"
+                                        0 -> if (System.currentTimeMillis() - m.senderWallTime > 120_000) "! Not sent - tap Resend" else "... Sending"; 1 -> "\u2713 Sent"; 2 -> "\u2713\u2713 Delivered"; else -> "\u2713\u2713 Seen"
                                     }
                                     Text(label, color = Nso.Ink.copy(alpha = 0.75f), fontSize = 11.sp, modifier = Modifier.padding(end = 6.dp))
                                 }
@@ -554,6 +611,7 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
                 }
             }
 
+            }
             if (showStickers) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -648,4 +706,17 @@ fun TtChatScreen(c: ContactEntity, onBack: () -> Unit) {
             }
         }
     }
+}
+
+
+/** Saves a chat wallpaper photo (shrunk to about 1280 px) as wall_<friendCode>.jpg. */
+fun saveChatWallpaper(ctx: Context, uri: Uri, code: String) {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    var s = 1
+    while (bounds.outWidth / s > 1280 || bounds.outHeight / s > 1280) s *= 2
+    val bmp = ctx.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = s })
+    } ?: return
+    java.io.File(ctx.filesDir, "wall_$code.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
 }

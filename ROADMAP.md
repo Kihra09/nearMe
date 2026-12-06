@@ -32,3 +32,8 @@ crash log shown after restart, welcome screen, share my code, export all chats, 
 ## Skipped for now (needs more than free/untested code)
 Profile photos, group chats, voice notes, video, polls, disappearing messages, link previews,
 reply-from-notification, dark mode, per-chat wallpaper, app lock (you asked to skip), automated tests.
+
+## Update 19 (done, by batch)
+1 Stuck-message reasons + Resend + "Not sent" state. 2 Safety number screen + friend build.
+3 Declutter: Radio advanced tools, collapsible Settings, Read-all only when unread.
+4 Per-chat wallpaper (colour or photo).

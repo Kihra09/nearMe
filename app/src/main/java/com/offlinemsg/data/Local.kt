@@ -32,4 +32,22 @@ object Local {
     fun archived(c: Context, code: String) = sp(c).getBoolean("arch_$code", false)
     fun setArchived(c: Context, code: String, v: Boolean) { sp(c).edit().putBoolean("arch_$code", v).apply(); Bus.bump() }
     fun setMuted(c: Context, code: String, v: Boolean) { sp(c).edit().putBoolean("mute_$code", v).apply(); Bus.bump() }
+
+    /** Per-chat wallpaper: a colour like "#FFE9A8", or "img" = a photo saved as wall_<code>.jpg. */
+    fun wallColor(c: Context, code: String): Int? =
+        sp(c).getString("wall_$code", null)?.takeIf { it.startsWith("#") }
+            ?.let { runCatching { android.graphics.Color.parseColor(it) }.getOrNull() }
+
+    fun wallImage(c: Context, code: String): java.io.File? =
+        java.io.File(c.filesDir, "wall_$code.jpg").takeIf { it.exists() && sp(c).getString("wall_$code", null) == "img" }
+
+    fun setWallColor(c: Context, code: String, hex: String?) {
+        val e = sp(c).edit()
+        if (hex == null) e.remove("wall_$code") else e.putString("wall_$code", hex)
+        e.apply()
+        if (hex == null) java.io.File(c.filesDir, "wall_$code.jpg").delete()
+        Bus.bump()
+    }
+
+    fun setWallImage(c: Context, code: String) { sp(c).edit().putString("wall_$code", "img").apply(); Bus.bump() }
 }

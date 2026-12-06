@@ -18,6 +18,8 @@ object Bus {
     fun bump() = tick.update { it + 1 }   // friend code to open in the Chats tab
     @Volatile var internet: InternetTransport? = null
     @Volatile var mailbox: com.offlinemsg.core.Mailbox? = null
+    /** friend code -> why their waiting messages have not gone out yet */
+    val mailNote = MutableStateFlow<Map<String, String>>(emptyMap())
     /** Active status from the relay: tag-hex -> online. Use isActive(friendCode). */
     val presence = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     fun keyOf(code: String): String = com.offlinemsg.crypto.FriendCode.tag(code).joinToString("") { "%02x".format(it) }

@@ -5,6 +5,7 @@ import android.util.Base64
 import com.google.crypto.tink.subtle.AesGcmJce
 import com.google.crypto.tink.subtle.Hkdf
 import com.google.crypto.tink.subtle.X25519
+import com.offlinemsg.BuildConfig
 import com.offlinemsg.crypto.FriendCode
 import com.offlinemsg.crypto.Identity
 import com.offlinemsg.crypto.Verify
@@ -12,6 +13,7 @@ import com.offlinemsg.data.ContactEntity
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Store-and-forward over a FREE Firebase Realtime Database (plain REST, no SDK, no login).
@@ -27,6 +29,11 @@ class Mailbox(ctx: Context, private val baseUrl: String) {
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
     private fun unb64(s: String) = Base64.decode(s, Base64.NO_WRAP)
     private val myHex = hex(FriendCode.tag(id.body))
+
+    /** Plain-words reason for the last failed upload (shown in the chat). */
+    @Volatile var lastFail: String = ""
+    /** friend code -> app build the friend published (0 = old build without a version). */
+    val friendBuilds = ConcurrentHashMap<String, Int>()
 
     private val staticPriv: ByteArray = run {
         val s = sp.getString("priv", null)
@@ -56,7 +63,7 @@ class Mailbox(ctx: Context, private val baseUrl: String) {
 
     private fun keyJson(): String {
         val sig = id.sign("nearme-prekey".toByteArray() + staticPub)
-        return JSONObject().put("pub", b64(staticPub)).put("sig", b64(sig)).toString()
+        return JSONObject().put("pub", b64(staticPub)).put("sig", b64(sig)).put("v", BuildConfig.VERSION_CODE).toString()
     }
 
     fun publishKey(): Boolean = http("PUT", "/keys/$myHex.json", keyJson()).first in 200..299
@@ -75,11 +82,23 @@ class Mailbox(ctx: Context, private val baseUrl: String) {
     /** Friend's mailbox key, accepted only if it is signed by the friend's identity key. */
     private fun friendKey(friendCode: String, friendEd: ByteArray): ByteArray? {
         val (st, body) = http("GET", "/keys/${hex(FriendCode.tag(friendCode))}.json")
-        if (st !in 200..299 || body.isBlank() || body == "null") return null
+        if (st !in 200..299) {
+            lastFail = "mailbox database refused us (HTTP $st) - check the Firebase rules and URL"
+            return null
+        }
+        if (body.isBlank() || body == "null") {
+            lastFail = "friend has not set up their mailbox - they need the newest nearMe build opened once"
+            return null
+        }
         val o = JSONObject(body)
         val pub = unb64(o.getString("pub"))
         val sig = unb64(o.getString("sig"))
-        return if (Verify.ok(friendEd, "nearme-prekey".toByteArray() + pub, sig)) pub else null
+        friendBuilds[friendCode] = o.optInt("v", 0)
+        if (!Verify.ok(friendEd, "nearme-prekey".toByteArray() + pub, sig)) {
+            lastFail = "friend's mailbox key did not verify (wrong friend code?)"
+            return null
+        }
+        return pub
     }
 
     /** Uploads one encrypted message for an offline friend. false = could not (friend never published a key, or no internet). */
@@ -92,7 +111,9 @@ class Mailbox(ctx: Context, private val baseUrl: String) {
         val sig = id.sign(ephPub + ct)
         val j = JSONObject().put("from", myHex).put("eph", b64(ephPub)).put("ct", b64(ct))
             .put("sig", b64(sig)).put("t", System.currentTimeMillis())
-        return http("POST", "/mail/${hex(FriendCode.tag(friendCode))}.json", j.toString()).first in 200..299
+        val st = http("POST", "/mail/${hex(FriendCode.tag(friendCode))}.json", j.toString()).first
+        if (st !in 200..299) { lastFail = "upload failed (HTTP $st) - check the Firebase rules"; return false }
+        return true
     }
 
     /** Downloads my mailbox, hands each valid message to [onMessage], deletes everything it read. */
